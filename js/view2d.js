@@ -4,22 +4,25 @@ import { MATERIALS, FINISHES } from './state.js';
 const fmt = (x) => (Math.round(x * 10) / 10).toLocaleString('de-DE');
 
 export function content2D(lay) {
-  return { x0: -(lay.buckleExtent + 30), x1: lay.L + 40, y0: -lay.h - 70, y1: lay.h + 95 };
+  return { x0: -(lay.buckleExtent + 18), x1: lay.L + 26, y0: -lay.h - 58, y1: lay.h + 76 };
 }
 
 export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui = 1) {
   const P = pal || PALETTE.dark;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
   ctx.fillStyle = P.bg; ctx.fillRect(0, 0, cw, ch);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const c = content2D(lay);
-  const fit = Math.min((cw - 40 * ui) / (c.x1 - c.x0), (ch - 40 * ui) / (c.y1 - c.y0));
+  const fit = Math.min((cw - 20 * ui) / (c.x1 - c.x0), (ch - 24 * ui) / (c.y1 - c.y0));
   const k = fit * (view?.zoom || 1);
   const ox = cw / 2 - ((c.x0 + c.x1) / 2) * k + (view?.panX || 0);
   const oy = ch / 2 - ((c.y0 + c.y1) / 2) * k + (view?.panY || 0);
   // Raster (10 mm / 100 mm)
-  ctx.lineWidth = 1;
+  ctx.lineWidth = Math.max(1, Math.round(ui * 0.75));
   for (const [step, col] of [[10, P.grid], [100, P.grid2]]) {
-    if (step * k < 6) continue; ctx.strokeStyle = col; ctx.beginPath();
+    if (step * k < 6 * ui) continue; ctx.strokeStyle = col; ctx.beginPath();
     const sx = Math.floor((-ox / k) / step) * step, ex = (cw - ox) / k, sy = Math.floor((-oy / k) / step) * step, ey = (ch - oy) / k;
     for (let x = sx; x <= ex; x += step) { const X = Math.round(ox + x * k) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, ch); }
     for (let y = sy; y <= ey; y += step) { const Y = Math.round(oy + y * k) + 0.5; ctx.moveTo(0, Y); ctx.lineTo(cw, Y); }
@@ -124,14 +127,14 @@ export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui 
     ['Schnalle', `${buckleName(st.buckle.type)} · ${(FINISHES[st.buckle.finish] || {}).name || ''}`],
     ['Löcher', lay.holes.length ? `${st.holes.count} × Ø ${fmt(lay.holeD)} mm, Abstand ${fmt(st.holes.spacing)} mm` : 'keine'],
   ];
-  const fs = ui > 1 ? 13 * ui : Math.max(11, Math.min(14, cw / 90)); ctx.font = `${fs}px "IBM Plex Sans", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  const lw = Math.max(...rows.map((r) => ctx.measureText(r[0]).width)) + 14;
-  const vw = Math.max(...rows.map((r) => ctx.measureText(r[1]).width)) + 14;
-  const bw = lw + vw, rh = fs * 1.7, bh = rh * rows.length;
-  if (bw < cw * 0.7 && bh < ch * 0.5) {
+  const fs = Math.max(10.5 * ui, Math.min(13.5 * ui, (cw / ui) / 72 * ui)); ctx.font = `${fs}px "IBM Plex Sans", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const lw = Math.max(...rows.map((r) => ctx.measureText(r[0]).width)) + 14 * ui;
+  const vw = Math.max(...rows.map((r) => ctx.measureText(r[1]).width)) + 14 * ui;
+  const bw = lw + vw, rh = fs * 1.65, bh = rh * rows.length;
+  if (bw < cw * 0.78 && bh < ch * 0.45) {
     const X = cw - bw - 12 * ui, Y = ch - bh - 12 * ui;
     ctx.fillStyle = P.panel; ctx.fillRect(X, Y, bw, bh); ctx.strokeStyle = P.dim; ctx.lineWidth = ui; ctx.strokeRect(X + 0.5, Y + 0.5, bw, bh);
-    rows.forEach((r, i) => { const y = Y + rh * (i + 0.5); ctx.fillStyle = P.dim; ctx.fillText(r[0], X + 7, y); ctx.fillStyle = P.dimText; ctx.fillText(r[1], X + lw, y);
+    rows.forEach((r, i) => { const y = Y + rh * (i + 0.5); ctx.fillStyle = P.dim; ctx.fillText(r[0], X + 7 * ui, y); ctx.fillStyle = P.dimText; ctx.fillText(r[1], X + lw, y);
       if (i) { ctx.strokeStyle = P.grid2; ctx.beginPath(); ctx.moveTo(X, Y + rh * i + 0.5); ctx.lineTo(X + bw, Y + rh * i + 0.5); ctx.stroke(); } });
   }
   return { k, ox, oy };

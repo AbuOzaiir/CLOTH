@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as S from './state.js?v=20261222c';
 import * as TX from './textures.js?v=20261222c';
 import * as BT from './belt.js?v=20261222b';
-import { draw2D, PALETTE, buckleName, content2D } from './view2d.js';
+import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222g';
 import * as TP from './techpack.js?v=20261222b';
 import * as PT from './phototex.js?v=20261222b';
 import * as PB from './photobuckle.js?v=20261222b';
@@ -995,24 +995,38 @@ function draw2DNow() {
   if (layout === '3d' || !lay) return;
   const c = $('c2d'), host = $('v2d'); const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
   const ctx = c.getContext('2d');
   const theme = document.documentElement.dataset.theme;
   const pal = theme === 'light' ? PALETTE.light : PALETTE.dark;
-  ctx.save(); ctx.scale(dpr, dpr);
-  const v = { zoom: v2.zoom, panX: v2.panX, panY: v2.panY };
-  draw2D(ctx, w, h, st, lay, stitchInfo, lastAlbedo, lastPpm, v, pal);
-  ctx.restore();
-  // draw2D setzt die Transformation zurück, daher DPR hier über die Größe abbilden
+  // Volle physische Pixelgröße + ui=dpr übergeben, da draw2D setTransform(1,0,0,1,0,0) nutzt
+  const v = { zoom: v2.zoom, panX: v2.panX * dpr, panY: v2.panY * dpr };
+  draw2D(ctx, pw, ph, st, lay, stitchInfo, lastAlbedo, lastPpm, v, pal, dpr);
+}
+function focus2D(which) {
+  if (!lay) return;
+  const host = $('v2d'); const w = host.clientWidth || 600, h = host.clientHeight || 400;
+  const c = content2D(lay);
+  const fit = Math.min((w - 20) / (c.x1 - c.x0), (h - 24) / (c.y1 - c.y0));
+  const midX = (c.x0 + c.x1) / 2;
+  if (which === 'fit') { v2.zoom = 1; v2.panX = 0; v2.panY = 0; }
+  else if (which === 'in') { v2.zoom = Math.min(40, v2.zoom * 1.45); }
+  else if (which === 'out') { v2.zoom = Math.max(0.4, v2.zoom / 1.45); }
+  else if (which === 'buckle') { v2.zoom = Math.min(10, Math.max(2.5, (w * 0.45) / (Math.max(120, lay.buckleExtent + lay.F + 80) * fit))); v2.panX = (midX - (lay.F - lay.buckleExtent) * 0.35) * fit * v2.zoom; v2.panY = 0; }
+  else if (which === 'tip') { const tx = lay.sC + (lay.L - lay.sC) * 0.4; v2.zoom = Math.min(10, Math.max(2.5, (w * 0.45) / (Math.max(160, lay.L - lay.sC + 120) * fit))); v2.panX = (midX - tx) * fit * v2.zoom; v2.panY = 0; }
+  draw2DNow();
 }
 (function init2D() {
   const c = $('c2d'); let drag = null;
   c.addEventListener('wheel', (e) => { e.preventDefault(); const f = Math.exp(-e.deltaY * 0.0015); const r = c.getBoundingClientRect(); const mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
-    v2.panX = mx - (mx - v2.panX) * f; v2.panY = my - (my - v2.panY) * f; v2.zoom = Math.min(40, Math.max(0.3, v2.zoom * f)); draw2DNow(); }, { passive: false });
+    v2.panX = mx - (mx - v2.panX) * f; v2.panY = my - (my - v2.panY) * f; v2.zoom = Math.min(40, Math.max(0.35, v2.zoom * f)); draw2DNow(); }, { passive: false });
   c.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY, v2.panX, v2.panY]; c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', (e) => { if (!drag) return; v2.panX = drag[2] + e.clientX - drag[0]; v2.panY = drag[3] + e.clientY - drag[1]; draw2DNow(); });
   c.addEventListener('pointerup', () => { drag = null; });
-  c.addEventListener('dblclick', () => { v2.zoom = 1; v2.panX = v2.panY = 0; draw2DNow(); });
+  c.addEventListener('pointercancel', () => { drag = null; });
+  c.addEventListener('dblclick', () => focus2D('fit'));
+  $('v2dBar')?.querySelectorAll('button').forEach((b) => (b.onclick = () => focus2D(b.dataset['2d'])));
   new ResizeObserver(() => draw2DSoon()).observe($('v2d'));
 })();
 
