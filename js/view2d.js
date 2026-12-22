@@ -125,7 +125,7 @@ export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui 
   const rows = [
     ['Modell', st.name || '–'],
     ['Größe', `${Math.round(lay.sC / 10)} (${fmt(lay.sC)} mm) · Gesamt ${fmt(lay.L + lay.F)} mm Zuschnitt`],
-    ['Riemen', `${fmt(lay.W)} × ${fmt(lay.t)} mm · Spitze ${tipName(st.strap.tipShape)}`],
+    ['Riemen', `${fmt(lay.W)} × ${fmt(lay.t)} mm · ${st.strap.style === 'modell' ? ('3D-Modell' + (st.strap.modelName ? ': ' + st.strap.modelName : '')) : ('Spitze ' + tipName(st.strap.tipShape))}`],
     ['Material', `${(MATERIALS[st.leather.material] || {}).name || ''} · ${st.leather.color.toUpperCase()}`],
     ['Schnalle', `${buckleName(st.buckle.type)} · ${(FINISHES[st.buckle.finish] || {}).name || ''}`],
     ['Löcher', lay.holes.length ? `${st.holes.count} × Ø ${fmt(lay.holeD)} mm, Abstand ${fmt(st.holes.spacing)} mm` : 'keine'],

@@ -9,6 +9,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const modelState = { ref: null, obj: null };
 export const modelSlots = {
   buckle: modelState,
+  strap: { ref: null, obj: null },
   tip: { ref: null, obj: null },
   keepers: { ref: null, obj: null },
   studs: { ref: null, obj: null },
@@ -564,14 +565,117 @@ function strapBasis(fr, pos = fr.p) {
   return basis(fr.T, _wUp.copy(fr.W).negate(), fr.N, pos);
 }
 
+function buildCustomStrap(st, lay, path, mats) {
+  const srcObj = modelSlots.strap?.obj;
+  if (!srcObj) return null;
+  const sp = st.strap;
+  const d2r = Math.PI / 180;
+  const rot = new THREE.Group();
+  rot.rotation.set((+sp.modelRotX || 0) * d2r, (+sp.modelRotY || 0) * d2r, (+sp.modelRotZ || 0) * d2r, 'XYZ');
+  rot.add(srcObj.clone(true));
+  rot.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(rot);
+  if (box.isEmpty()) return null;
+  const size = box.getSize(V());
+  const center = box.getCenter(V());
+  const sMul = Number.isFinite(+sp.modelScale) && +sp.modelScale > 0 ? +sp.modelScale : 1;
+  const offX = +sp.modelOffX || 0;
+  const offY = +sp.modelOffY || 0;
+  const offZ = +sp.modelOffZ || 0;
+  const useLeder = sp.modelMat !== 'original';
+
+  if (sp.modelMode === 'starr') {
+    const wrap = new THREE.Group();
+    const targetSpan = lay.mode === 'flach' ? lay.L : (lay.mode === 'aufgerollt' ? (lay.rOut || 60) * 2 : lay.ea * 2);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const sc = (targetSpan * sMul) / maxDim;
+    rot.scale.setScalar(sc);
+    rot.position.set(-center.x * sc + offX, -center.y * sc + offY, -center.z * sc + offZ);
+    rot.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        if (useLeder) o.material = mats.top;
+      }
+    });
+    wrap.add(rot);
+    return wrap;
+  }
+
+  // Modus 'pfad': Gerades 3D-Riemenmodell aus Blender entlang des Gürtelpfads (Getragen / Flach / Aufgerollt) biegen
+  const axes = [
+    { idx: 0, len: size.x, min: box.min.x, cen: center.x },
+    { idx: 1, len: size.y, min: box.min.y, cen: center.y },
+    { idx: 2, len: size.z, min: box.min.z, cen: center.z },
+  ].sort((a, b) => b.len - a.len);
+  const axL = axes[0], axW = axes[1], axN = axes[2];
+  const lenL = Math.max(1e-4, axL.len);
+  const lenW = Math.max(1e-4, axW.len);
+  const lenN = Math.max(1e-4, axN.len);
+  const scaleW = (lay.W * sMul) / lenW;
+  const rawN = lenN * scaleW;
+  const scaleN = rawN > lay.W * 0.65 ? (lay.W * 0.65) / lenN : (rawN < 0.8 ? (lay.t * sMul) / lenN : scaleW);
+
+  const out = new THREE.Group();
+  const pOut = V();
+  rot.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry.clone();
+    if (g.userData) delete g.userData.__sharedModel;
+    g.applyMatrix4(o.matrixWorld);
+    const pos = g.attributes.position;
+    if (!pos) return;
+    let uv = null;
+    if (useLeder) {
+      uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
+      g.setAttribute('uv', uv);
+    }
+    const coord = [0, 0, 0];
+    for (let i = 0; i < pos.count; i++) {
+      coord[0] = pos.getX(i);
+      coord[1] = pos.getY(i);
+      coord[2] = pos.getZ(i);
+      const u = (coord[axL.idx] - axL.min) / lenL;
+      const s = u * lay.L + offX;
+      const w = (coord[axW.idx] - axW.cen) * scaleW + offY;
+      const n = (coord[axN.idx] - axN.cen) * scaleN + offZ;
+      const sc = clamp(s, 0, lay.L);
+      const fr = path.main(sc);
+      pOut.copy(fr.p);
+      if (s !== sc) pOut.addScaledVector(fr.T, s - sc);
+      pOut.addScaledVector(fr.W, w).addScaledVector(fr.N, n);
+      pos.setXYZ(i, pOut.x, pOut.y, pOut.z);
+      if (useLeder && uv) {
+        uv.setXY(i, clamp((lay.S0 + sc) / Math.max(1, lay.Ltot), 0, 1), clamp(0.5 + w / Math.max(1, lay.W), 0, 1));
+      }
+    }
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, useLeder ? mats.top : o.material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    out.add(mesh);
+  });
+  return out;
+}
+
 export function buildBelt(st, lay, path, mats, extra) {
   const root = new THREE.Group();
   const tag = (o, part) => { o.traverse((c) => { c.userData.part = part; }); return o; };
-  // Riemen
-  const strapGeo = buildStrip(path, lay, 0, lay.Ltot, { edgeR: st.edge.radius });
-  const strap = new THREE.Mesh(strapGeo, [mats.top, mats.back, mats.edge]);
-  strap.castShadow = true; strap.receiveShadow = true; strap.visible = st.vis.strap;
-  root.add(tag(strap, 'strap'));
+  // Riemen (parametrisch oder eigenes 3D-Modell aus Blender)
+  const customStrap = st.strap.style === 'modell' ? buildCustomStrap(st, lay, path, mats) : null;
+  if (customStrap) {
+    customStrap.visible = st.vis.strap;
+    root.add(tag(customStrap, 'strap'));
+  } else {
+    const strapGeo = buildStrip(path, lay, 0, lay.Ltot, { edgeR: st.edge.radius });
+    const strap = new THREE.Mesh(strapGeo, [mats.top, mats.back, mats.edge]);
+    strap.castShadow = true; strap.receiveShadow = true; strap.visible = st.vis.strap;
+    root.add(tag(strap, 'strap'));
+  }
 
   // Löcher
   if (lay.holes.length) {

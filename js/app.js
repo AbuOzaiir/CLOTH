@@ -6,10 +6,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import * as S from './state.js?v=20261222c';
+import * as S from './state.js?v=20261222i';
 import * as TX from './textures.js?v=20261222c';
-import * as BT from './belt.js?v=20261222h';
-import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222h';
+import * as BT from './belt.js?v=20261222i';
+import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222i';
 import * as TP from './techpack.js?v=20261222b';
 import * as PT from './phototex.js?v=20261222b';
 import * as PB from './photobuckle.js?v=20261222b';
@@ -493,6 +493,7 @@ function renderUploadMenu() {
     ]],
     ['Blender / 3D-Modelle (.blend, .stl)', [
       ['3D-Schnalle (.blend / .stl) …', () => modelImport('buckle')],
+      ['3D-Riemen (.blend / .stl) …', () => modelImport('strap')],
       ['3D-Endkappe (.blend / .stl) …', () => modelImport('tip')],
       ['3D-Schlaufe (.blend / .stl) …', () => modelImport('keepers')],
       ['3D-Concho / Niete (.blend / .stl) …', () => modelImport('studs')],
@@ -602,8 +603,8 @@ function renderLib() {
     body.querySelectorAll('.card').forEach((b) => (b.onclick = () => { S.applyMaterialPreset(st, b.dataset.id); schedule('tex'); markDirty(); commit('Material: ' + S.MATERIALS[b.dataset.id].name); renderLib(); if (['leather'].includes(selPart)) renderPE(); }));
   } else if (libTab === 'schnallen') {
     body.innerHTML = `<div class="cards">${S.BUCKLE_CARDS.map((c) => `<button class="card" data-id="${c.id}"><img alt="" src="${buckleIcon(c)}"><span class="t">${esc(c.name)}</span></button>`).join('')}</div>
-      <div class="lib-h">Eigene 3D-Modelle (Schnalle, Endkappe, Schlaufe, Concho)</div><div style="padding:0 10px"><button class="btn" id="libModel" style="width:100%">Blender / 3D-Datei importieren (.blend, .stl)</button></div><div class="cards" id="modelLib"></div>
-      <p class="lib-note">Jedes 3D-Modell lässt sich als Schnalle, Endkappe, Schlaufe oder Zierniete/Concho andocken.</p>`;
+      <div class="lib-h">Eigene 3D-Modelle (Schnalle, Riemen, Endkappe, Schlaufe, Concho)</div><div style="padding:0 10px"><button class="btn" id="libModel" style="width:100%">Blender / 3D-Datei importieren (.blend, .stl)</button></div><div class="cards" id="modelLib"></div>
+      <p class="lib-note">Jedes 3D-Modell lässt sich als Schnalle, Riemen, Endkappe, Schlaufe oder Zierniete/Concho andocken.</p>`;
     $('libModel').onclick = () => modelImport(activeModelSlot()); renderModelLib();
     body.querySelectorAll('.cards:first-of-type .card').forEach((b) => (b.onclick = () => { const c = S.BUCKLE_CARDS.find((x) => x.id === b.dataset.id); for (const [k, v] of Object.entries(c.set)) S.set(st, k, v); schedule('all'); markDirty(); commit('Schnalle: ' + c.name); selectPart('buckle'); }));
   } else if (libTab === 'muster') {
@@ -712,6 +713,7 @@ function selectPart(id, fromViewport) {
 const peGroupState = new Map();
 function peGroupOf(partId, path) {
   if (partId === 'strap') {
+    if (/^strap\.(style|model)/.test(path)) return ['3D-Riemen (Blender)', true];
     if (/size|width|thickness|tipBeyond/.test(path)) return ['Maße', true];
     return ['Spitze, Umschlag & Details', false];
   }
@@ -803,6 +805,7 @@ function renderPE() {
 function buildPartUploadBox(partId) {
   const btns = [];
   if (partId === 'strap') {
+    btns.push(['Blender / 3D-Riemen (.blend, .stl)', () => modelImport('strap')]);
     btns.push(['Gürtel-Foto analysieren', photoImport]);
     btns.push(['Foto als Muster entzerren', () => openPhotoTextureFlow()]);
   } else if (partId === 'leather') {
@@ -1472,12 +1475,13 @@ const modelCache = new Map();
 const modelThumbCache = new Map();
 const MODEL_SLOTS_DEF = {
   buckle:  { sec: 'buckle',  part: 'buckle',  label: 'Schnalle', short: 'Schnalle', active: (s) => s.buckle.type === 'modell' },
+  strap:   { sec: 'strap',   part: 'strap',   label: 'Riemen',   short: 'Riemen',   active: (s) => s.strap.style === 'modell' },
   tip:     { sec: 'tipCap',  part: 'tip',     label: 'Endkappe', short: 'Endkappe', active: (s) => s.tipCap.enabled && s.tipCap.style === 'modell' },
   keepers: { sec: 'keepers', part: 'keepers', label: 'Schlaufe', short: 'Schlaufe', active: (s) => (s.keepers.count | 0) > 0 && s.keepers.style === 'modell' },
   studs:   { sec: 'studs',   part: 'studs',   label: 'Concho / Niete', short: 'Concho', active: (s) => s.studs.enabled && s.studs.shape === 'modell' },
 };
 let modelImportSlot = 'buckle';
-function activeModelSlot() { return ['buckle', 'tip', 'keepers', 'studs'].includes(selPart) ? selPart : 'buckle'; }
+function activeModelSlot() { return ['buckle', 'strap', 'tip', 'keepers', 'studs'].includes(selPart) ? selPart : 'buckle'; }
 function b64ToBuf(b64) { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
 function bufToB64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function idb() { return new Promise((res, rej) => { const r = indexedDB.open('guertel-studio', 1); r.onupgradeneeded = () => r.result.createObjectStore('models'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
@@ -1620,6 +1624,9 @@ function useModel(ref, name, scale, slot = 'buckle') {
   if (slot === 'buckle') {
     st.buckle.type = 'modell'; st.buckle.model = ref; st.buckle.modelName = name;
     if (scale) st.buckle.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
+  } else if (slot === 'strap') {
+    st.strap.style = 'modell'; st.strap.model = ref; st.strap.modelName = name;
+    if (scale) st.strap.modelScale = Math.min(3, Math.max(0.3, +scale || 1));
   } else if (slot === 'tip') {
     st.tipCap.enabled = true; st.tipCap.style = 'modell'; st.tipCap.model = ref; st.tipCap.modelName = name;
     if (scale) st.tipCap.modelScale = Math.min(4, Math.max(0.2, +scale || 1));

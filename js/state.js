@@ -44,7 +44,8 @@ export const FONTS = {
 export const DEFAULTS = {
   version: 1,
   name: 'Mein Gürtel',
-  strap: { size: 950, width: 35, thickness: 3.6, tipBeyond: 150, tipShape: 'rund', tipLength: 35, cornerRadius: 4, flapLength: 55, attach: 'schrauben', crease: true, creaseDist: 2.5 },
+  strap: { size: 950, width: 35, thickness: 3.6, tipBeyond: 150, tipShape: 'rund', tipLength: 35, cornerRadius: 4, flapLength: 55, attach: 'schrauben', crease: true, creaseDist: 2.5,
+    style: 'standard', model: null, modelName: '', modelMode: 'pfad', modelMat: 'leder', modelScale: 1, modelRotX: 0, modelRotY: 0, modelRotZ: 0, modelOffX: 0, modelOffY: 0, modelOffZ: 0 },
   leather: { material: 'vollnarben', color: '#7a4426', roughness: 0.58, sheen: 0, clearcoat: 0.05, grainStrength: 1, grainScale: 16, variation: 0.25, wear: 0.1, backStyle: 'wildleder', backColor: '#b98a62', customImage: null, customScale: 35 },
   edge: { style: 'lackiert', color: '#2b1810', radius: 0.8, gloss: 0.5 },
   stitch: { enabled: true, layout: 'kante', aroundTip: true, distance: 3, length: 3.6, thread: 0.7, color: '#e2d3b5', style: 'gerade', start: 6, groove: true },
@@ -233,6 +234,17 @@ const is = (p, ...vals) => (s) => vals.includes(get(s, p));
 // 'all' (Geometrie), 'tex' (Texturen), 'mat' (Materialwerte), 'buckle', 'scene'.
 export const PARTS = [
   { id: 'strap', name: 'Riemen', group: 'Bauteile', chip: 'leather.color', vis: 'strap', fields: [
+    ['strap.style', 'Riemen-Typ', 'select', { options: [['standard', 'Standard-Riemen (parametrisch)'], ['modell', 'Eigenes 3D-Modell (Blender)']] }],
+    ['strap.model', '3D-Riemen-Datei', 'model', { slot: 'strap', showIf: is('strap.style', 'modell') }],
+    ['strap.modelMode', 'Anpassung', 'select', { options: [['pfad', 'Am Gürtelpfad biegen (gerader Riemen)'], ['starr', 'Starr / wie in Blender (bereits gebogen)']], showIf: is('strap.style', 'modell') }],
+    ['strap.modelMat', 'Oberfläche', 'select', { options: [['leder', 'Aktuelles Material / Leder'], ['original', 'Originalmaterial der 3D-Datei']], showIf: is('strap.style', 'modell') }],
+    ['strap.modelScale', 'Breiten-Skalierung', 'range', { min: 0.3, max: 3, step: 0.02, unit: '×', showIf: is('strap.style', 'modell') }],
+    ['strap.modelRotX', 'Drehung X', 'range', { min: -180, max: 180, step: 5, unit: '°', showIf: is('strap.style', 'modell') }],
+    ['strap.modelRotY', 'Drehung Y', 'range', { min: -180, max: 180, step: 5, unit: '°', showIf: is('strap.style', 'modell') }],
+    ['strap.modelRotZ', 'Drehung Z', 'range', { min: -180, max: 180, step: 5, unit: '°', showIf: is('strap.style', 'modell') }],
+    ['strap.modelOffX', 'Versatz längs', 'range', { min: -120, max: 120, step: 1, unit: 'mm', showIf: is('strap.style', 'modell') }],
+    ['strap.modelOffY', 'Versatz quer', 'range', { min: -60, max: 60, step: 1, unit: 'mm', showIf: is('strap.style', 'modell') }],
+    ['strap.modelOffZ', 'Versatz Tiefe', 'range', { min: -60, max: 60, step: 1, unit: 'mm', showIf: is('strap.style', 'modell') }],
     ['strap.size', 'Gürtelgröße', 'range', { min: 650, max: 1400, step: 5, unit: 'mm', hint: 'Steg bis mittleres Loch' }],
     ['strap.width', 'Breite', 'range', { min: 15, max: 60, step: 0.5, unit: 'mm' }],
     ['strap.thickness', 'Stärke', 'range', { min: 1.5, max: 6, step: 0.1, unit: 'mm' }],
