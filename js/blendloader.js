@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 
-async function maybeGunzip(buf) {
+async function maybeDecompress(buf) {
   const u8 = new Uint8Array(buf);
   if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b) {
     if (typeof DecompressionStream === 'undefined') {
@@ -18,11 +18,17 @@ async function maybeGunzip(buf) {
     const stream = new Blob([u8]).stream().pipeThrough(ds);
     return await new Response(stream).arrayBuffer();
   }
-  // Zstd Magic: 28 B5 2F FD
+  // Zstd Magic: 28 B5 2F FD (Standard bei Blender 3.x / 4.x mit aktiver Kompression)
   if (u8.length >= 4 && u8[0] === 0x28 && u8[1] === 0xb5 && u8[2] === 0x2f && u8[3] === 0xfd) {
-    const err = new Error('zstd_compressed');
-    err.code = 'zstd_compressed';
-    throw err;
+    try {
+      const { decompress } = await import('https://cdn.jsdelivr.net/npm/fzstd@0.1.1/esm/index.js');
+      const out = decompress(u8);
+      return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+    } catch {
+      const err = new Error('zstd_compressed');
+      err.code = 'zstd_compressed';
+      throw err;
+    }
   }
   return buf;
 }
@@ -110,7 +116,7 @@ function readPtr(dv, off, ptrSize, le) {
 }
 
 export async function parseBlendToThree(rawBuf) {
-  const buf = await maybeGunzip(rawBuf);
+  const buf = await maybeDecompress(rawBuf);
   const u8 = new Uint8Array(buf);
   if (u8.length < 16 || readAscii(u8, 0, 7) !== 'BLENDER') {
     const err = new Error('invalid_blend');

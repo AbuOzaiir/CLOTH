@@ -1471,7 +1471,7 @@ async function parseModel(format, buf) {
   }
   if (format === 'obj') { const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js'); const o = new OBJLoader().parse(new TextDecoder().decode(buf)); o.traverse((m) => { if (m.isMesh) m.material = std(); }); return o; }
   if (format === 'stl') { const { STLLoader } = await import('three/addons/loaders/STLLoader.js'); const geo = new STLLoader().parse(buf); geo.computeVertexNormals(); const g = new THREE.Group(); const mesh = new THREE.Mesh(geo, std()); mesh.rotation.x = -Math.PI / 2; g.add(mesh); return g; }
-  if (format === 'blend') { const { parseBlendToThree } = await import('./blendloader.js?v=20261222e'); return await parseBlendToThree(buf); }
+  if (format === 'blend') { const { parseBlendToThree } = await import('./blendloader.js?v=20261222f'); return await parseBlendToThree(buf); }
   throw new Error('format');
 }
 async function fetchRec(ref) {
