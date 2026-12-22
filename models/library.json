@@ -1,0 +1,37 @@
+[
+ {
+  "file": "flaggen-schnalle.json",
+  "name": "Flaggen-Schnalle",
+  "desc": "Wehende Fahne mit Stange, Beispielmodell",
+  "scale": 1.35,
+  "slot": "buckle"
+ },
+ {
+  "file": "designer-schnalle.glb",
+  "name": "Designer-Schnalle (Oktagon)",
+  "desc": "Facettierte Oktagon-Rahmenschnalle mit Steg",
+  "scale": 1.15,
+  "slot": "buckle"
+ },
+ {
+  "file": "gravur-endkappe.glb",
+  "name": "Gravur-Endkappe",
+  "desc": "Spitz zulaufende Western-Endkappe mit Relief-Rand",
+  "scale": 1.0,
+  "slot": "tip"
+ },
+ {
+  "file": "zierschlaufe.glb",
+  "name": "Zierschlaufe",
+  "desc": "Dreifach gerippte Metall-Zierschlaufe mit Fase",
+  "scale": 1.0,
+  "slot": "keepers"
+ },
+ {
+  "file": "western-concho.glb",
+  "name": "Western-Concho",
+  "desc": "16-strahlige Western-Rosette mit Perlenrand & Kuppel",
+  "scale": 1.0,
+  "slot": "studs"
+ }
+]
