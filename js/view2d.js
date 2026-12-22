@@ -7,7 +7,7 @@ export function content2D(lay) {
   return { x0: -(lay.buckleExtent + 18), x1: lay.L + 26, y0: -lay.h - 58, y1: lay.h + 76 };
 }
 
-export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui = 1) {
+export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui = 1, buckle2D = null) {
   const P = pal || PALETTE.dark;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
@@ -85,6 +85,9 @@ export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui 
     if (back) { roundRect(bar / 2, -Hi / 2, lay.Li * 0.6, Hi, 2); ctx.fill(); ctx.stroke(); }
     if (st.buckle.prong && st.buckle.type !== 'ringe') { ctx.fillStyle = P.metal; const ys = st.buckle.type === 'doppeldorn' ? (+st.holes.rows === 2 ? [-st.holes.rowGap / 2, st.holes.rowGap / 2] : [-Hi * 0.22, Hi * 0.22]) : [0];
       for (const y of ys) { ctx.fillRect(-(lay.innerRight + bar * 0.5), y - lay.pr, lay.innerRight + bar * 0.5, lay.pr * 2); ctx.strokeRect(-(lay.innerRight + bar * 0.5), y - lay.pr, lay.innerRight + bar * 0.5, lay.pr * 2); } }
+  } else if (st.buckle.type === 'modell' && buckle2D && buckle2D.canvas) {
+    const bw = buckle2D.w, bh = buckle2D.h;
+    ctx.drawImage(buckle2D.canvas, -bw * 0.75 - (buckle2D.offX || 0), -bh / 2 + (buckle2D.offY || 0), bw, bh);
   } else {
     const PW = st.buckle.plateWidth, PH = Math.max(st.buckle.plateHeight, Hi * 0.6);
     ctx.beginPath();

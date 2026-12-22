@@ -8,8 +8,8 @@ import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as S from './state.js?v=20261222c';
 import * as TX from './textures.js?v=20261222c';
-import * as BT from './belt.js?v=20261222b';
-import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222g';
+import * as BT from './belt.js?v=20261222h';
+import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222h';
 import * as TP from './techpack.js?v=20261222b';
 import * as PT from './phototex.js?v=20261222b';
 import * as PB from './photobuckle.js?v=20261222b';
@@ -991,6 +991,16 @@ function renderStatus() {
 const v2 = { zoom: 1, panX: 0, panY: 0 };
 let d2t = 0;
 function draw2DSoon() { clearTimeout(d2t); d2t = setTimeout(draw2DNow, 60); }
+let buckle2DCache = { key: null, sprite: null };
+function getBuckle2DSprite() {
+  if (!st || st.buckle.type !== 'modell' || !BT.modelSlots.buckle.obj || !lay || !renderer) return null;
+  const b = st.buckle;
+  const key = [BT.modelSlots.buckle.ref, b.modelMat, b.finish, b.color, b.modelScale, b.modelRotX, b.modelRotY, b.modelRotZ, b.modelOffX, b.modelOffY, lay.Hi, lay.bar].join('|');
+  if (buckle2DCache.key !== key) {
+    buckle2DCache = { key, sprite: BT.renderBuckle2DSprite(st, lay, renderer, mats, scene?.environment) };
+  }
+  return buckle2DCache.sprite;
+}
 function draw2DNow() {
   if (layout === '3d' || !lay) return;
   const c = $('c2d'), host = $('v2d'); const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1002,7 +1012,7 @@ function draw2DNow() {
   const pal = theme === 'light' ? PALETTE.light : PALETTE.dark;
   // Volle physische Pixelgröße + ui=dpr übergeben, da draw2D setTransform(1,0,0,1,0,0) nutzt
   const v = { zoom: v2.zoom, panX: v2.panX * dpr, panY: v2.panY * dpr };
-  draw2D(ctx, pw, ph, st, lay, stitchInfo, lastAlbedo, lastPpm, v, pal, dpr);
+  draw2D(ctx, pw, ph, st, lay, stitchInfo, lastAlbedo, lastPpm, v, pal, dpr, getBuckle2DSprite());
 }
 function focus2D(which) {
   if (!lay) return;
@@ -2111,7 +2121,7 @@ async function renderPNG(transparent) {
 }
 async function techPNG() {
   const c = document.createElement('canvas'); c.width = 4000; c.height = 1700; const x = c.getContext('2d');
-  draw2D(x, c.width, c.height, st, lay, stitchInfo, lastAlbedo, lastPpm, { zoom: 0.94, panY: -150 }, PALETTE.light, 3);
+  draw2D(x, c.width, c.height, st, lay, stitchInfo, lastAlbedo, lastPpm, { zoom: 0.94, panY: -150 }, PALETTE.light, 3, getBuckle2DSprite());
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
 async function exportGLB() {

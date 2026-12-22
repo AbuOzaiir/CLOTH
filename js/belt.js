@@ -2591,6 +2591,96 @@ export function buildDimensions3D(st, lay, path) {
   return grp;
 }
 
+// ---------- Freigestellte Frontal-Ansicht eines 3D-Modells für die 2D-Zeichnung ----------
+export function renderBuckle2DSprite(st, lay, renderer, mats, envMap) {
+  if (!st || st.buckle?.type !== 'modell' || !modelSlots.buckle.obj || !renderer || typeof document === 'undefined') return null;
+  const b = st.buckle;
+  const m = fitCustomModel(modelSlots.buckle.obj, lay.Hi + 2 * lay.bar, {
+    rotX: b.modelRotX,
+    rotY: b.modelRotY,
+    rotZ: b.modelRotZ,
+    scale: b.modelScale ?? 1,
+    mode: 'y',
+    flipZ: false,
+    matMode: b.modelMat === 'original' ? 'original' : 'finish',
+    overrideMat: b.modelMat === 'original' ? null : mats?.buckle,
+  });
+  if (!m) return null;
+
+  const aspect = Math.max(0.25, Math.min(4, m.w / Math.max(0.1, m.h)));
+  const maxPx = 320;
+  const w = aspect >= 1 ? maxPx : Math.max(64, Math.round(maxPx * aspect));
+  const h = aspect >= 1 ? Math.max(64, Math.round(maxPx / aspect)) : maxPx;
+
+  const miniScene = new THREE.Scene();
+  if (envMap) { miniScene.environment = envMap; miniScene.environmentIntensity = 1.0; }
+  m.wrap.position.set(-m.c.x, -m.c.y, -m.c.z);
+  miniScene.add(m.wrap);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x2c2824, envMap ? 0.55 : 0.95);
+  const key = new THREE.DirectionalLight(0xfffaf2, envMap ? 1.6 : 2.3);
+  key.position.set(1.2, 2.0, 4.0);
+  const fill = new THREE.DirectionalLight(0xdbe8ff, envMap ? 0.7 : 1.0);
+  fill.position.set(-2.0, -0.5, 3.0);
+  miniScene.add(hemi, key, fill);
+
+  const halfW = (m.w / 2) * 1.04;
+  const halfH = (m.h / 2) * 1.04;
+  const cam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, Math.max(200, m.d * 10 + 100));
+  cam.position.set(0, 0, Math.max(60, m.d * 3 + 40));
+  cam.lookAt(0, 0, 0);
+  cam.updateProjectionMatrix();
+
+  const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, stencilBuffer: false });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const prevTarget = renderer.getRenderTarget();
+  const prevClearColor = renderer.getClearColor(new THREE.Color());
+  const prevClearAlpha = renderer.getClearAlpha();
+  const prevExposure = renderer.toneMappingExposure;
+  const prevAutoClear = renderer.autoClear;
+  const prevShadowAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+
+  const pixels = new Uint8Array(w * h * 4);
+  try {
+    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
+    renderer.autoClear = true;
+    renderer.toneMappingExposure = 1;
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, true, false);
+    renderer.render(miniScene, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, pixels);
+  } finally {
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(prevClearColor, prevClearAlpha);
+    renderer.toneMappingExposure = prevExposure;
+    renderer.autoClear = prevAutoClear;
+    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAuto;
+    rt.dispose();
+  }
+
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const ctx = out.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const dst = img.data;
+  const rowBytes = w * 4;
+  for (let y = 0; y < h; y++) {
+    const sOff = (h - 1 - y) * rowBytes;
+    const dOff = y * rowBytes;
+    for (let i = 0; i < rowBytes; i += 4) {
+      let r = pixels[sOff + i], g = pixels[sOff + i + 1], bl = pixels[sOff + i + 2], a = pixels[sOff + i + 3];
+      if (a > 0 && a < 255) {
+        r = Math.min(255, ((r * 255 + (a >> 1)) / a) | 0);
+        g = Math.min(255, ((g * 255 + (a >> 1)) / a) | 0);
+        bl = Math.min(255, ((bl * 255 + (a >> 1)) / a) | 0);
+      }
+      dst[dOff + i] = r; dst[dOff + i + 1] = g; dst[dOff + i + 2] = bl; dst[dOff + i + 3] = a;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return { canvas: out, w: m.w, h: m.h, offX: b.modelOffX || 0, offY: b.modelOffY || 0 };
+}
+
 // ---------- Offscreen-Vorschaubild für 3D-Modelle ----------
 export function renderModelThumbnail(obj, renderer, opts = {}) {
   if (!obj || !renderer || typeof document === 'undefined') return null;
