@@ -473,39 +473,108 @@ function renderMenus() {
     m.firstElementChild.onmouseenter = () => { if (document.querySelector('.menu.open') && !m.classList.contains('open')) { closeMenus(); m.classList.add('open'); } };
     nav.appendChild(m);
   });
+  renderUploadMenu();
 }
-function closeMenus() { document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open')); }
+function renderUploadMenu() {
+  const drop = $('upDrop'), wrap = $('upMenu'), btn = $('bUpload');
+  if (!drop || !wrap || !btn) return;
+  const groups = [
+    ['Aus Foto übernehmen', [
+      ['Gürtel-Foto analysieren …', photoImport],
+      ['3D-Schnalle aus Foto …', () => openPhotoBuckleFlow()],
+      ['Foto als Muster entzerren …', () => openPhotoTextureFlow()],
+    ]],
+    ['Bilder & Oberflächen', [
+      ['Material-Foto (Außenseite) …', () => { selectPart('leather'); pickImage('leather.customImage', 'tex'); }],
+      ['Futter-Foto (Innenseite) …', () => { st.back.mode = 'eigen'; st.back.patternType = 'bild'; st.back.patternAngle = 0; st.back.patternScale = st.strap.width; S.syncLegacyBack(st); selectPart('back'); pickImage('back.patternImage', 'tex'); }],
+      ['Muster-Bild …', () => { st.pattern.type = 'bild'; st.pattern.angle = 0; st.pattern.scale = st.strap.width; selectPart('pattern'); pickImage('pattern.image', 'tex'); }],
+      ['Logo / Grafik …', () => { selectPart('logo'); pickImage('logo.image', 'tex'); }],
+      ['Hintergrundbild (Szene) …', () => { selectPart('scene'); pickImage('scene.bgImage', 'scene'); }],
+    ]],
+    ['3D- & Blender-Modelle (.glb, .blend)', [
+      ['3D-Schnalle hochladen …', () => modelImport('buckle')],
+      ['3D-Endkappe hochladen …', () => modelImport('tip')],
+      ['3D-Schlaufe hochladen …', () => modelImport('keepers')],
+      ['3D-Concho / Niete hochladen …', () => modelImport('studs')],
+    ]],
+    ['Schrift & Design', [
+      ['Eigene Schriftart (.ttf / .otf / .woff2) …', () => { selectPart('text'); pickCustomFont('text.font'); }],
+      ['Design-Datei öffnen (.json) …', () => $('fileImport').click()],
+    ]],
+  ];
+  drop.innerHTML = '';
+  groups.forEach(([title, list], gi) => {
+    if (gi > 0) drop.appendChild(document.createElement('hr'));
+    const h = document.createElement('div'); h.className = 'drop-h'; h.textContent = title;
+    drop.appendChild(h);
+    list.forEach(([label, fn]) => {
+      const b = document.createElement('button'); b.innerHTML = `<span>${label}</span>`;
+      b.onclick = () => { closeMenus(); fn(); };
+      drop.appendChild(b);
+    });
+  });
+  btn.onclick = (e) => { e.stopPropagation(); const was = wrap.classList.contains('open'); closeMenus(); if (!was) wrap.classList.add('open'); };
+}
+function closeMenus() { document.querySelectorAll('.menu.open, .tb-menu.open').forEach((m) => m.classList.remove('open')); }
 document.addEventListener('click', closeMenus);
 
 function renderToolbar() {
   if (!st) return;
   const sc = st.scene; const tb = $('tb');
   const segBtn = (val, cur, label) => `<button data-v="${val}" aria-pressed="${val === cur}">${label}</button>`;
+  const anyAid = !!(sc.dims || sc.grid || sc.wire || sc.autoRotate);
   tb.innerHTML = `
     <div class="seg" id="tbMode">${segBtn('getragen', sc.view, 'Getragen')}${segBtn('flach', sc.view, 'Flach')}${segBtn('aufgerollt', sc.view, 'Aufgerollt')}</div>
-    <span class="vsep"></span>
-    <div class="seg" id="tbCam"><button data-c="front">Vorne</button><button data-c="right">Seite</button><button data-c="top">Oben</button><button data-c="persp">Standard</button><button data-c="buckle">Schnalle</button><button data-c="tip">Spitze</button><button data-c="inner" title="Innenseite des Riemens ansehen">Innen</button></div>
-    <span class="vsep"></span>
-    <button class="ib" data-t="torso" title="Avatar ein-/ausblenden" aria-label="Avatar" aria-pressed="${!!sc.torso}" ${sc.view !== 'getragen' ? 'disabled' : ''}>${ICON.torso}</button>
-    <button class="ib" data-t="shadows" title="Schatten" aria-label="Schatten" aria-pressed="${!!sc.shadows}">${ICON.shadow}</button>
-    <button class="ib" data-t="grid" title="Raster (G)" aria-label="Raster" aria-pressed="${!!sc.grid}">${ICON.grid}</button>
-    <button class="ib" data-t="wire" title="Drahtgitter (W)" aria-label="Drahtgitter" aria-pressed="${!!sc.wire}">${ICON.wire}</button>
-    <button class="ib" data-t="autoRotate" title="Drehteller (R)" aria-label="Drehteller" aria-pressed="${!!sc.autoRotate}">${ICON.spin}</button>
-    <button class="ib" data-t="dims" title="3D-Maße (M)" aria-label="3D-Maße" aria-pressed="${!!sc.dims}">${ICON.ruler}</button>
-    <span class="vsep"></span>
+    <div class="tb-menu" id="tbCamMenu">
+      <button type="button" aria-haspopup="true">Kamera ▾</button>
+      <div class="drop" id="tbCam">
+        <button data-c="persp"><span>Standard-Perspektive</span><kbd>4</kbd></button>
+        <button data-c="front"><span>Vorne</span><kbd>1</kbd></button>
+        <button data-c="right"><span>Seite</span><kbd>2</kbd></button>
+        <button data-c="top"><span>Oben</span><kbd>3</kbd></button>
+        <hr>
+        <button data-c="buckle"><span>Detail: Schnalle</span><kbd>5</kbd></button>
+        <button data-c="tip"><span>Detail: Spitze</span><kbd>6</kbd></button>
+        <button data-c="inner"><span>Innenseite ansehen</span></button>
+      </div>
+    </div>
+    <div class="tb-menu" id="tbViewMenu">
+      <button type="button" aria-haspopup="true">Ansicht ${anyAid ? '<span class="dot"></span>' : ''}▾</button>
+      <div class="drop" id="tbToggles">
+        <button data-t="torso" ${sc.view !== 'getragen' ? 'disabled' : ''}><span><span class="drop-chk">${sc.torso ? '✓' : ''}</span>Avatar anzeigen</span></button>
+        <button data-t="shadows"><span><span class="drop-chk">${sc.shadows ? '✓' : ''}</span>Schatten</span></button>
+        <button data-t="dims"><span><span class="drop-chk">${sc.dims ? '✓' : ''}</span>3D-Maße einblenden</span><kbd>M</kbd></button>
+        <hr>
+        <button data-t="grid"><span><span class="drop-chk">${sc.grid ? '✓' : ''}</span>Bodenraster</span><kbd>G</kbd></button>
+        <button data-t="wire"><span><span class="drop-chk">${sc.wire ? '✓' : ''}</span>Drahtgitter</span><kbd>W</kbd></button>
+        <button data-t="autoRotate"><span><span class="drop-chk">${sc.autoRotate ? '✓' : ''}</span>Drehteller</span><kbd>R</kbd></button>
+      </div>
+    </div>
     <div class="seg" id="tbLay">${segBtn('3d', layout, '3D')}${segBtn('split', layout, 'Split')}${segBtn('2d', layout, '2D')}</div>
-    <button class="ib" id="tbCross" title="Riemen-Querschnitt" aria-label="Riemen-Querschnitt"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="10" rx="3"/><path d="M3 13h18" stroke-dasharray="2 2"/><circle cx="7" cy="10" r="1" fill="currentColor"/><circle cx="17" cy="10" r="1" fill="currentColor"/></svg></button>
-    <button class="ib" id="tbCost" title="Material- &amp; Kostenkalkulator" aria-label="Kostenkalkulator">${ICON.euro}</button>
-    <button class="ib" id="tbTechPack" title="Technische Zeichnung für Produzenten (PDF)" aria-label="Technische Zeichnung PDF"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></button>
-    <button class="ib" id="tbShot" title="Render speichern" aria-label="Render speichern">${ICON.cam}</button>`;
+    <div class="tb-menu" id="tbToolMenu">
+      <button type="button" aria-haspopup="true">Werkzeuge ▾</button>
+      <div class="drop right">
+        <button id="tbTechPack"><span>Technische Zeichnung (PDF) …</span></button>
+        <button id="tbCross"><span>Riemen-Querschnitt …</span></button>
+        <button id="tbCost"><span>Material- &amp; Kostenkalkulator …</span></button>
+        <hr>
+        <button id="tbShot"><span>Render als PNG speichern</span></button>
+        <button id="tbVid"><span>360°-Produktvideo …</span></button>
+      </div>
+    </div>`;
+
+  tb.querySelectorAll('.tb-menu').forEach((m) => {
+    m.firstElementChild.onclick = (e) => { e.stopPropagation(); const was = m.classList.contains('open'); closeMenus(); if (!was) m.classList.add('open'); };
+  });
   tb.querySelectorAll('#tbMode button').forEach((b) => (b.onclick = () => { if (st.scene.view === b.dataset.v) return; setVal('scene.view', b.dataset.v, 'all'); fitted = false; commit('Darstellung: ' + b.textContent); renderToolbar(); if (selPart === 'scene') renderPE(); }));
-  tb.querySelectorAll('#tbCam button').forEach((b) => (b.onclick = () => setView(b.dataset.c === 'persp' ? defaultView() : b.dataset.c)));
-  tb.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => toggleScene(b.dataset.t)));
+  tb.querySelectorAll('#tbCam button').forEach((b) => (b.onclick = () => { closeMenus(); setView(b.dataset.c === 'persp' ? defaultView() : b.dataset.c); }));
+  tb.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { closeMenus(); toggleScene(b.dataset.t); }));
   tb.querySelectorAll('#tbLay button').forEach((b) => (b.onclick = () => setLayout(b.dataset.v)));
-  $('tbCross').onclick = crossSectionDialog;
-  $('tbCost').onclick = costDialog;
-  $('tbTechPack').onclick = techPackDialog;
-  $('tbShot').onclick = () => doExport('png');
+  $('tbCross').onclick = () => { closeMenus(); crossSectionDialog(); };
+  $('tbCost').onclick = () => { closeMenus(); costDialog(); };
+  $('tbTechPack').onclick = () => { closeMenus(); techPackDialog(); };
+  $('tbShot').onclick = () => { closeMenus(); doExport('png'); };
+  $('tbVid').onclick = () => { closeMenus(); videoDialog(); };
 }
 function toggleScene(k) { setVal('scene.' + k, !st.scene[k], k === 'dims' ? 'all' : 'scene'); commit((st.scene[k] ? 'An: ' : 'Aus: ') + ({ torso: 'Avatar', shadows: 'Schatten', grid: 'Raster', wire: 'Drahtgitter', autoRotate: 'Drehteller', dims: '3D-Maße' }[k] || k)); renderToolbar(); if (selPart === 'scene') renderPE(); }
 function setLayout(l) {
@@ -639,20 +708,80 @@ function selectPart(id, fromViewport) {
   if (fromViewport && selPart && innerWidth <= 760) openDrawer('side');
 }
 
-// ---------- Eigenschaften ----------
+// ---------- Eigenschaften (mit einklappbaren Gruppen & Upload ganz oben) ----------
+const peGroupState = new Map();
+function peGroupOf(partId, path) {
+  if (partId === 'strap') {
+    if (/size|width|thickness|tipBeyond/.test(path)) return ['Maße', true];
+    return ['Spitze, Umschlag & Details', false];
+  }
+  if (partId === 'leather') {
+    if (/material|color|custom/.test(path)) return ['Basis & Materialbild', true];
+    return ['Oberfläche, Narbung & Patina', false];
+  }
+  if (partId === 'back') {
+    if (/^back\.(mode|material|color|roughness|sheen|clearcoat|grain|variation|wear)/.test(path)) return ['Material & Farbe innen', true];
+    if (/^back\.pattern/.test(path)) return ['Muster innen', false];
+    if (/^back\.(text|logo)/.test(path)) return ['Text & Logo innen', false];
+    return ['Innenstempel', false];
+  }
+  if (partId === 'buckle') {
+    if (/type|form|finish|color|roughness|metalness|model$|modelMat/.test(path)) return ['Typ, Modell & Finish', true];
+    if (/modelScale|modelRot|modelOff/.test(path)) return ['3D-Modell Position & Drehung', false];
+    if (/plate|ornament|patina/.test(path)) return ['Platten-Gravur & Grafik', false];
+    return ['Maße & Dorn', false];
+  }
+  if (partId === 'keepers' || partId === 'tip' || partId === 'studs') {
+    if (/modelScale|modelRot|modelOff/.test(path)) return ['3D-Modell Position & Drehung', false];
+    return ['Grundeinstellungen', true];
+  }
+  if (partId === 'pattern') {
+    if (/type|image|text|color/.test(path)) return ['Muster & Farben', true];
+    return ['Größe, Winkel & Prägung', false];
+  }
+  if (partId === 'scene') {
+    if (/view|torso|dims|reference/.test(path)) return ['Darstellung & Avatar', true];
+    return ['Licht, Hintergrund & Hilfen', false];
+  }
+  return [null, true];
+}
+
 function renderPE() {
   const body = $('pebody'); const part = S.PARTS.find((p) => p.id === selPart);
   if (!part) { $('peTitle').textContent = 'Eigenschaften'; body.innerHTML = '<p class="lib-note" style="padding:14px 12px">Wähle ein Bauteil im Objektbrowser oder klicke es im 3D-Fenster an.</p>'; return; }
   $('peTitle').textContent = part.name;
   body.innerHTML = '';
-  for (const f of part.fields) {
-    const [p, label, type, o = {}] = f;
-    if (o.showIf && !o.showIf(st)) continue;
-    body.appendChild(fieldEl(p, label, type, o));
-  }
-  // Kontext-Upload-Leiste für jedes Bauteil (Bilder, 3D/Blender-Dateien, Schriftarten, Farbübernahme)
+
+  // 1. Kontext-Upload-Leiste direkt OBEN (ohne Scrollen erreichbar)
   const upBox = buildPartUploadBox(part.id);
   if (upBox) body.appendChild(upBox);
+
+  // 2. Sichtbare Felder sammeln und bei umfangreichen Bauteilen sauber in einklappbare Gruppen gliedern
+  const visible = part.fields.filter(([, , , o = {}]) => !o.showIf || o.showIf(st));
+  const groups = new Map();
+  for (const f of visible) {
+    const [gName, defOpen] = peGroupOf(part.id, f[0]);
+    const key = gName || '__flat';
+    if (!groups.has(key)) groups.set(key, { name: gName, defOpen, fields: [] });
+    groups.get(key).fields.push(f);
+  }
+
+  if (groups.size <= 1 || visible.length <= 6) {
+    for (const [p, label, type, o = {}] of visible) body.appendChild(fieldEl(p, label, type, o));
+  } else {
+    for (const [, grp] of groups) {
+      const stateKey = `${part.id}:${grp.name}`;
+      const isOpen = peGroupState.has(stateKey) ? peGroupState.get(stateKey) : grp.defOpen;
+      const det = document.createElement('details');
+      det.className = 'pe-grp';
+      if (isOpen) det.open = true;
+      det.innerHTML = `<summary>${esc(grp.name)}</summary><div class="pe-grp-body"></div>`;
+      det.addEventListener('toggle', () => peGroupState.set(stateKey, det.open));
+      const inner = det.querySelector('.pe-grp-body');
+      for (const [p, label, type, o = {}] of grp.fields) inner.appendChild(fieldEl(p, label, type, o));
+      body.appendChild(det);
+    }
+  }
 
   if (part.id === 'strap' || part.id === 'leather') {
     const a = document.createElement('div'); a.className = 'pe-actions';
