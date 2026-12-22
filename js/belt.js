@@ -565,6 +565,58 @@ function strapBasis(fr, pos = fr.p) {
   return basis(fr.T, _wUp.copy(fr.W).negate(), fr.N, pos);
 }
 
+function subdivideAlongAxis(g, axisIdx, minVal, lenVal, maxSpan = 0.025, maxTris = 50000) {
+  const src = g.index ? g.toNonIndexed() : g;
+  const posAttr = src.attributes.position;
+  if (!posAttr) return src;
+  const invLen = 1 / Math.max(1e-4, lenVal);
+  // Prüfen, ob überhaupt lange Dreiecke entlang der Riemenlänge vorhanden sind
+  let needsSplit = false;
+  for (let i = 0; i < posAttr.count; i += 3) {
+    const ua = (posAttr.array[i * 3 + axisIdx] - minVal) * invLen;
+    const ub = (posAttr.array[(i + 1) * 3 + axisIdx] - minVal) * invLen;
+    const uc = (posAttr.array[(i + 2) * 3 + axisIdx] - minVal) * invLen;
+    if (Math.max(ua, ub, uc) - Math.min(ua, ub, uc) > maxSpan) { needsSplit = true; break; }
+  }
+  if (!needsSplit) return src;
+  let verts = Array.from(posAttr.array);
+  for (let pass = 0; pass < 7; pass++) {
+    const triCount = verts.length / 9;
+    if (triCount >= maxTris) break;
+    let splitAny = false;
+    const next = [];
+    for (let t = 0; t < verts.length; t += 9) {
+      const a0 = verts[t], a1 = verts[t + 1], a2 = verts[t + 2];
+      const b0 = verts[t + 3], b1 = verts[t + 4], b2 = verts[t + 5];
+      const c0 = verts[t + 6], c1 = verts[t + 7], c2 = verts[t + 8];
+      const ua = (verts[t + axisIdx] - minVal) * invLen;
+      const ub = (verts[t + 3 + axisIdx] - minVal) * invLen;
+      const uc = (verts[t + 6 + axisIdx] - minVal) * invLen;
+      const span = Math.max(ua, ub, uc) - Math.min(ua, ub, uc);
+      if (span > maxSpan && next.length / 9 + 4 <= maxTris) {
+        splitAny = true;
+        const ab0 = (a0 + b0) * 0.5, ab1 = (a1 + b1) * 0.5, ab2 = (a2 + b2) * 0.5;
+        const bc0 = (b0 + c0) * 0.5, bc1 = (b1 + c1) * 0.5, bc2 = (b2 + c2) * 0.5;
+        const ca0 = (c0 + a0) * 0.5, ca1 = (c1 + a1) * 0.5, ca2 = (c2 + a2) * 0.5;
+        next.push(
+          a0, a1, a2, ab0, ab1, ab2, ca0, ca1, ca2,
+          ab0, ab1, ab2, b0, b1, b2, bc0, bc1, bc2,
+          ca0, ca1, ca2, bc0, bc1, bc2, c0, c1, c2,
+          ab0, ab1, ab2, bc0, bc1, bc2, ca0, ca1, ca2
+        );
+      } else {
+        next.push(a0, a1, a2, b0, b1, b2, c0, c1, c2);
+      }
+    }
+    verts = next;
+    if (!splitAny) break;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  if (src !== g) src.dispose();
+  return out;
+}
+
 function buildCustomStrap(st, lay, path, mats) {
   const srcObj = modelSlots.strap?.obj;
   if (!srcObj) return null;
@@ -621,9 +673,13 @@ function buildCustomStrap(st, lay, path, mats) {
   const pOut = V();
   rot.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
-    const g = o.geometry.clone();
+    let g = o.geometry.clone();
     if (g.userData) delete g.userData.__sharedModel;
     g.applyMatrix4(o.matrixWorld);
+    if (lay.mode !== 'flach') {
+      const sub = subdivideAlongAxis(g, axL.idx, axL.min, lenL);
+      if (sub !== g) { g.dispose(); g = sub; }
+    }
     const pos = g.attributes.position;
     if (!pos) return;
     let uv = null;

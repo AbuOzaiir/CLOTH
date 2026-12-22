@@ -8,7 +8,7 @@ import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as S from './state.js?v=20261222i';
 import * as TX from './textures.js?v=20261222c';
-import * as BT from './belt.js?v=20261222i';
+import * as BT from './belt.js?v=20261222j';
 import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222i';
 import * as TP from './techpack.js?v=20261222b';
 import * as PT from './phototex.js?v=20261222b';
