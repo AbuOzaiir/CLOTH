@@ -491,11 +491,11 @@ function renderUploadMenu() {
       ['Logo / Grafik …', () => { selectPart('logo'); pickImage('logo.image', 'tex'); }],
       ['Hintergrundbild (Szene) …', () => { selectPart('scene'); pickImage('scene.bgImage', 'scene'); }],
     ]],
-    ['3D- & Blender-Modelle (.glb, .blend)', [
-      ['3D-Schnalle hochladen …', () => modelImport('buckle')],
-      ['3D-Endkappe hochladen …', () => modelImport('tip')],
-      ['3D-Schlaufe hochladen …', () => modelImport('keepers')],
-      ['3D-Concho / Niete hochladen …', () => modelImport('studs')],
+    ['Blender / 3D-Modelle (.blend, .stl)', [
+      ['3D-Schnalle (.blend / .stl) …', () => modelImport('buckle')],
+      ['3D-Endkappe (.blend / .stl) …', () => modelImport('tip')],
+      ['3D-Schlaufe (.blend / .stl) …', () => modelImport('keepers')],
+      ['3D-Concho / Niete (.blend / .stl) …', () => modelImport('studs')],
     ]],
     ['Schrift & Design', [
       ['Eigene Schriftart (.ttf / .otf / .woff2) …', () => { selectPart('text'); pickCustomFont('text.font'); }],
@@ -602,7 +602,7 @@ function renderLib() {
     body.querySelectorAll('.card').forEach((b) => (b.onclick = () => { S.applyMaterialPreset(st, b.dataset.id); schedule('tex'); markDirty(); commit('Material: ' + S.MATERIALS[b.dataset.id].name); renderLib(); if (['leather'].includes(selPart)) renderPE(); }));
   } else if (libTab === 'schnallen') {
     body.innerHTML = `<div class="cards">${S.BUCKLE_CARDS.map((c) => `<button class="card" data-id="${c.id}"><img alt="" src="${buckleIcon(c)}"><span class="t">${esc(c.name)}</span></button>`).join('')}</div>
-      <div class="lib-h">Eigene 3D-Modelle (Schnalle, Endkappe, Schlaufe, Concho)</div><div style="padding:0 10px"><button class="btn" id="libModel" style="width:100%">3D-Datei importieren (GLB, OBJ, STL)</button></div><div class="cards" id="modelLib"></div>
+      <div class="lib-h">Eigene 3D-Modelle (Schnalle, Endkappe, Schlaufe, Concho)</div><div style="padding:0 10px"><button class="btn" id="libModel" style="width:100%">Blender / 3D-Datei importieren (.blend, .stl)</button></div><div class="cards" id="modelLib"></div>
       <p class="lib-note">Jedes 3D-Modell lässt sich als Schnalle, Endkappe, Schlaufe oder Zierniete/Concho andocken.</p>`;
     $('libModel').onclick = () => modelImport(activeModelSlot()); renderModelLib();
     body.querySelectorAll('.cards:first-of-type .card').forEach((b) => (b.onclick = () => { const c = S.BUCKLE_CARDS.find((x) => x.id === b.dataset.id); for (const [k, v] of Object.entries(c.set)) S.set(st, k, v); schedule('all'); markDirty(); commit('Schnalle: ' + c.name); selectPart('buckle'); }));
@@ -820,14 +820,14 @@ function buildPartUploadBox(partId) {
   } else if (partId === 'holes') {
     btns.push(['Ösen-Farbe aus Foto', () => { st.holes.eyelets = true; pickImage('reference.image', 'none'); }]);
   } else if (partId === 'keepers') {
-    btns.push(['3D / Blender (.glb, .blend)', () => modelImport('keepers')]);
+    btns.push(['Blender / 3D (.blend, .stl)', () => modelImport('keepers')]);
     btns.push(['Farbe aus Foto', () => { st.keepers.style = 'leder'; pickColorFromImage('keepers.color', 'Schlaufenfarbe', 'mat'); }]);
   } else if (partId === 'tip') {
-    btns.push(['3D / Blender (.glb, .blend)', () => modelImport('tip')]);
+    btns.push(['Blender / 3D (.blend, .stl)', () => modelImport('tip')]);
   } else if (partId === 'studs') {
-    btns.push(['3D-Concho / Blender (.glb, .blend)', () => modelImport('studs')]);
+    btns.push(['Blender Concho (.blend, .stl)', () => modelImport('studs')]);
   } else if (partId === 'buckle') {
-    btns.push(['3D / Blender (.glb, .blend)', () => modelImport('buckle')]);
+    btns.push(['Blender / 3D (.blend, .stl)', () => modelImport('buckle')]);
     btns.push(['Schnalle aus Foto (3D)', () => openPhotoBuckleFlow()]);
     btns.push(['Platten-Grafik (Bild)', () => { if (!['platte', 'automatik'].includes(st.buckle.type)) st.buckle.type = 'platte'; pickImage('buckle.plateImage', 'buckle'); }]);
   } else if (partId === 'pattern') {
@@ -1471,6 +1471,7 @@ async function parseModel(format, buf) {
   }
   if (format === 'obj') { const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js'); const o = new OBJLoader().parse(new TextDecoder().decode(buf)); o.traverse((m) => { if (m.isMesh) m.material = std(); }); return o; }
   if (format === 'stl') { const { STLLoader } = await import('three/addons/loaders/STLLoader.js'); const geo = new STLLoader().parse(buf); geo.computeVertexNormals(); const g = new THREE.Group(); const mesh = new THREE.Mesh(geo, std()); mesh.rotation.x = -Math.PI / 2; g.add(mesh); return g; }
+  if (format === 'blend') { const { parseBlendToThree } = await import('./blendloader.js?v=20261222e'); return await parseBlendToThree(buf); }
   throw new Error('format');
 }
 async function fetchRec(ref) {
@@ -1542,32 +1543,41 @@ function modelImport(slot) {
 $('fileModel').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
   let ext = file.name.split('.').pop().toLowerCase();
-  if (!MODEL_EXT.includes(ext)) { toast('Bitte eine GLB-, GLTF-, OBJ-, STL- oder Blender-(.blend)-Datei wählen.'); return; }
+  if (!MODEL_EXT.includes(ext)) { toast('Bitte eine Blender- (.blend, .stl) oder 3D-Datei (.glb, .obj) wählen.'); return; }
   if (file.size > 60e6) { toast('Die Datei ist größer als 60 MB. Bitte vorher verkleinern.'); return; }
   let buf = await file.arrayBuffer();
+  let obj = null;
   if (ext === 'blend') {
-    toast('Blender-Datei (.blend) wird konvertiert …');
+    toast('Blender-Datei (.blend) wird geladen …');
+    // 1. Zuerst lokalen Blender-Konverter probieren (unterstützt alle Modifikatoren & Zstd)
+    let converted = false;
     try {
       const resp = await fetch('/api/convert-blend', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buf });
-      if (!resp.ok) {
-        let info = {}; try { info = await resp.json(); } catch {}
-        dialog('Blender-Import (.blend)', `<p style="margin-top:0">${esc(info.message || 'Die .blend-Datei konnte nicht automatisch konvertiert werden.')}</p>
-          <p style="font-size:12px;color:var(--mute)"><b>Schneller Weg in Blender:</b> Öffne deine Datei in Blender → <i>Datei → Exportieren → glTF 2.0 (.glb)</i> (Haken bei „+Y Oben“) und lade die <code>.glb</code>-Datei hier hoch. Wenn Blender lokal installiert ist, konvertiert Gürtel Studio <code>.blend</code>-Dateien automatisch.</p>`, [['OK']]);
+      if (resp.ok) {
+        buf = await resp.arrayBuffer();
+        ext = 'glb';
+        converted = true;
+      }
+    } catch {}
+    // 2. Ohne lokalen Blender-Server: direkt im Browser über SDNA-Parser einlesen
+    if (!converted) {
+      try {
+        obj = await parseModel('blend', buf.slice(0));
+        fixNormals(obj);
+      } catch (err) {
+        const isZstd = err && err.code === 'zstd_compressed';
+        dialog('Blender-Import (.blend)', `<p style="margin-top:0">${isZstd ? 'Diese <code>.blend</code>-Datei ist mit Zstd komprimiert und kann im Browser nicht direkt entpackt werden.' : 'Diese <code>.blend</code>-Datei enthält komplexe Modifikatoren oder kein direktes Mesh.'}</p>
+          <p style="font-size:12.5px;color:var(--mute)"><b>Empfohlener Weg aus Blender (2 Klicks):</b><br>Öffne deine Datei in Blender → <i>Datei → Exportieren → STL (.stl)</i> (oder beim Speichern in Blender „Komprimieren“ deaktivieren) und lade die <code>.stl</code>-Datei hier hoch – <b><code>.stl</code> wird sofort 1:1 im Browser geladen</b>.</p>`, [['OK']]);
         return;
       }
-      buf = await resp.arrayBuffer();
-      ext = 'glb';
-    } catch (err) {
-      console.error(err);
-      toast('Lokaler Konvertierungs-Server nicht erreichbar. Bitte als .glb aus Blender exportieren.');
-      return;
     }
   } else {
     if (file.size > 22e6) { toast('Die Datei ist größer als 22 MB. Bitte vorher verkleinern.'); return; }
     toast('3D-Modell wird geladen …');
   }
-  let obj;
-  try { obj = await parseModel(ext, buf.slice(0)); fixNormals(obj); } catch (err) { console.error(err); toast('Die Datei konnte nicht gelesen werden. Am besten als GLB exportieren.'); return; }
+  if (!obj) {
+    try { obj = await parseModel(ext, buf.slice(0)); fixNormals(obj); } catch (err) { console.error(err); toast('Die Datei konnte nicht gelesen werden. Exportiere sie in Blender am besten als .stl.'); return; }
+  }
   let ref = null; const assets = await assetsCap();
   if (assets) {
     try { const r = await assets.upload(new Blob([JSON.stringify({ app: 'Gürtel Studio', name: file.name, format: ext, b64: bufToB64(buf) })], { type: 'application/json' }), { type: 'application/json' }); ref = 'asset:' + r.id; }
