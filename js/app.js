@@ -1591,11 +1591,12 @@ $('fileModel').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
   let ext = file.name.split('.').pop().toLowerCase();
   if (!MODEL_EXT.includes(ext)) { toast('Bitte eine Blender- (.blend, .stl) oder 3D-Datei (.glb, .obj) wählen.'); return; }
-  if (file.size > 60e6) { toast('Die Datei ist größer als 60 MB. Bitte vorher verkleinern.'); return; }
+  if (file.size > 250e6) { toast('Die Datei ist größer als 250 MB. Bitte vorher in Blender etwas reduzieren (z. B. Decimate-Modifikator).'); return; }
+  const mb = (file.size / 1e6).toFixed(1).replace('.', ',');
   let buf = await file.arrayBuffer();
   let obj = null;
   if (ext === 'blend') {
-    toast('Blender-Datei (.blend) wird geladen …');
+    toast(file.size > 20e6 ? `Große Blender-Datei (${mb} MB) wird geladen …` : 'Blender-Datei (.blend) wird geladen …');
     // 1. Zuerst lokalen Blender-Konverter probieren (unterstützt alle Modifikatoren & Zstd)
     let converted = false;
     try {
@@ -1609,7 +1610,7 @@ $('fileModel').addEventListener('change', async (e) => {
     // 2. Ohne lokalen Blender-Server: direkt im Browser über SDNA-Parser einlesen
     if (!converted) {
       try {
-        obj = await parseModel('blend', buf.slice(0));
+        obj = await parseModel('blend', buf);
         fixNormals(obj);
       } catch (err) {
         const isZstd = err && err.code === 'zstd_compressed';
@@ -1619,13 +1620,12 @@ $('fileModel').addEventListener('change', async (e) => {
       }
     }
   } else {
-    if (file.size > 22e6) { toast('Die Datei ist größer als 22 MB. Bitte vorher verkleinern.'); return; }
-    toast('3D-Modell wird geladen …');
+    toast(file.size > 20e6 ? `Große 3D-Datei (${mb} MB) wird geladen …` : '3D-Modell wird geladen …');
   }
   if (!obj) {
-    try { obj = await parseModel(ext, buf.slice(0)); fixNormals(obj); } catch (err) { console.error(err); toast('Die Datei konnte nicht gelesen werden. Exportiere sie in Blender am besten als .stl.'); return; }
+    try { obj = await parseModel(ext, buf); fixNormals(obj); } catch (err) { console.error(err); toast('Die Datei konnte nicht gelesen werden. Exportiere sie in Blender am besten als .stl.'); return; }
   }
-  let ref = null; const assets = await assetsCap();
+  let ref = null; const assets = buf.byteLength <= 15e6 ? await assetsCap() : null;
   if (assets) {
     try { const r = await assets.upload(new Blob([JSON.stringify({ app: 'Gürtel Studio', name: file.name, format: ext, b64: bufToB64(buf) })], { type: 'application/json' }), { type: 'application/json' }); ref = 'asset:' + r.id; }
     catch (err) { if (err && err.code === 'quota_or_state') toast('Der Speicher für Modelle ist voll.'); }
