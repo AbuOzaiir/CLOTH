@@ -9,6 +9,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const modelState = { ref: null, obj: null };
 export const modelSlots = {
   buckle: modelState,
+  full: { ref: null, obj: null },
   strap: { ref: null, obj: null },
   tip: { ref: null, obj: null },
   keepers: { ref: null, obj: null },
@@ -718,9 +719,124 @@ function buildCustomStrap(st, lay, path, mats) {
   return out;
 }
 
+function buildFullBeltModel(st, lay, path, mats) {
+  const srcObj = modelSlots.full?.obj;
+  if (!srcObj) return null;
+  const fm = st.fullModel;
+  const d2r = Math.PI / 180;
+  const rot = new THREE.Group();
+  rot.rotation.set((+fm.rotX || 0) * d2r, (+fm.rotY || 0) * d2r, (+fm.rotZ || 0) * d2r, 'XYZ');
+  rot.add(srcObj.clone(true));
+  rot.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(rot);
+  if (box.isEmpty()) return null;
+  const size = box.getSize(V());
+  const center = box.getCenter(V());
+  const sMul = Number.isFinite(+fm.scale) && +fm.scale > 0 ? +fm.scale : 1;
+  const offX = +fm.offX || 0;
+  const offY = +fm.offY || 0;
+  const offZ = +fm.offZ || 0;
+  const overrideMat = fm.mat === 'leder' ? mats.top : fm.mat === 'metall' ? mats.buckle : null;
+
+  const axes = [
+    { idx: 0, len: size.x, min: box.min.x, cen: center.x },
+    { idx: 1, len: size.y, min: box.min.y, cen: center.y },
+    { idx: 2, len: size.z, min: box.min.z, cen: center.z },
+  ].sort((a, b) => b.len - a.len);
+  const axL = axes[0], axW = axes[1], axN = axes[2];
+  const isStraight = axL.len / Math.max(1e-4, axW.len) > 3.5;
+  const effMode = fm.mode === 'auto' ? (isStraight ? 'pfad' : 'starr') : fm.mode;
+
+  if (effMode === 'starr') {
+    const wrap = new THREE.Group();
+    const targetSpan = lay.mode === 'flach' ? (lay.L + lay.buckleExtent) : (lay.mode === 'aufgerollt' ? (lay.rOut || 65) * 2 : lay.ea * 2);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const sc = (targetSpan * sMul) / maxDim;
+    rot.scale.setScalar(sc);
+    rot.position.set(-center.x * sc + offX, -center.y * sc + offY, -center.z * sc + offZ);
+    rot.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        if (overrideMat) o.material = overrideMat;
+      }
+    });
+    wrap.add(rot);
+    return wrap;
+  }
+
+  // Modus 'pfad': Geraden kompletten 3D-Gürtel aus Blender entlang des Gürtelpfads biegen
+  const lenL = Math.max(1e-4, axL.len);
+  const lenW = Math.max(1e-4, axW.len);
+  const lenN = Math.max(1e-4, axN.len);
+  const targetH = Math.max(lay.W, lay.Hi || lay.W) * sMul;
+  const scaleW = targetH / lenW;
+  const rawN = lenN * scaleW;
+  const scaleN = rawN > targetH * 1.1 ? (targetH * 1.1) / lenN : scaleW;
+  const totalLen = lay.L + lay.buckleExtent * 0.5;
+
+  const out = new THREE.Group();
+  const pOut = V();
+  rot.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    let g = o.geometry.clone();
+    if (g.userData) delete g.userData.__sharedModel;
+    g.applyMatrix4(o.matrixWorld);
+    if (lay.mode !== 'flach') {
+      const sub = subdivideAlongAxis(g, axL.idx, axL.min, lenL);
+      if (sub !== g) { g.dispose(); g = sub; }
+    }
+    const pos = g.attributes.position;
+    if (!pos) return;
+    let uv = null;
+    if (fm.mat === 'leder') {
+      uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
+      g.setAttribute('uv', uv);
+    }
+    const coord = [0, 0, 0];
+    for (let i = 0; i < pos.count; i++) {
+      coord[0] = pos.getX(i);
+      coord[1] = pos.getY(i);
+      coord[2] = pos.getZ(i);
+      const u = (coord[axL.idx] - axL.min) / lenL;
+      const s = u * totalLen - lay.buckleExtent * 0.35 + offX;
+      const w = (coord[axW.idx] - axW.cen) * scaleW + offY;
+      const n = (coord[axN.idx] - axN.cen) * scaleN + offZ;
+      const sc = clamp(s, 0, lay.L);
+      const fr = path.main(sc);
+      pOut.copy(fr.p);
+      if (s !== sc) pOut.addScaledVector(fr.T, s - sc);
+      pOut.addScaledVector(fr.W, w).addScaledVector(fr.N, n);
+      pos.setXYZ(i, pOut.x, pOut.y, pOut.z);
+      if (uv) {
+        uv.setXY(i, clamp((lay.S0 + sc) / Math.max(1, lay.Ltot), 0, 1), clamp(0.5 + w / Math.max(1, lay.W), 0, 1));
+      }
+    }
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, overrideMat || o.material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    out.add(mesh);
+  });
+  return out;
+}
+
 export function buildBelt(st, lay, path, mats, extra) {
   const root = new THREE.Group();
   const tag = (o, part) => { o.traverse((c) => { c.userData.part = part; }); return o; };
+  // Kompletter 3D-Gürtel (Full-Upload): ersetzt alle parametrischen Einzelteile sauber
+  if (st.fullModel?.enabled && modelSlots.full?.obj) {
+    const fullGrp = buildFullBeltModel(st, lay, path, mats);
+    if (fullGrp) {
+      fullGrp.visible = st.vis.strap !== false;
+      root.add(tag(fullGrp, 'fullModel'));
+      return root;
+    }
+  }
   // Riemen (parametrisch oder eigenes 3D-Modell aus Blender)
   const customStrap = st.strap.style === 'modell' ? buildCustomStrap(st, lay, path, mats) : null;
   if (customStrap) {
@@ -2752,6 +2868,85 @@ export function buildDimensions3D(st, lay, path) {
 }
 
 // ---------- Freigestellte Frontal-Ansicht eines 3D-Modells für die 2D-Zeichnung ----------
+export function renderFullBelt2DSprite(st, lay, renderer, mats, envMap) {
+  if (!st || !st.fullModel?.enabled || !modelSlots.full?.obj || !renderer || typeof document === 'undefined') return null;
+  const fm = st.fullModel;
+  const d2r = Math.PI / 180;
+  const rot = new THREE.Group();
+  rot.rotation.set((+fm.rotX || 0) * d2r, (+fm.rotY || 0) * d2r, (+fm.rotZ || 0) * d2r, 'XYZ');
+  rot.add(modelSlots.full.obj.clone(true));
+  const overrideMat = fm.mat === 'leder' ? mats?.top : fm.mat === 'metall' ? mats?.buckle : null;
+  rot.traverse((o) => { if (o.isMesh && overrideMat) o.material = overrideMat; });
+  rot.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(rot);
+  if (box.isEmpty()) return null;
+  const size = box.getSize(V()), center = box.getCenter(V());
+  rot.position.set(-center.x, -center.y, -center.z);
+
+  const aspect = Math.max(0.5, Math.min(20, size.x / Math.max(0.1, size.y)));
+  const maxW = 1200;
+  const w = maxW;
+  const h = Math.max(120, Math.min(800, Math.round(maxW / aspect)));
+
+  const miniScene = new THREE.Scene();
+  if (envMap) { miniScene.environment = envMap; miniScene.environmentIntensity = 1.0; }
+  miniScene.add(rot);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x2c2824, envMap ? 0.55 : 0.95);
+  const key = new THREE.DirectionalLight(0xfffaf2, envMap ? 1.6 : 2.3);
+  key.position.set(1.2, 2.0, 4.0);
+  const fill = new THREE.DirectionalLight(0xdbe8ff, envMap ? 0.7 : 1.0);
+  fill.position.set(-2.0, -0.5, 3.0);
+  miniScene.add(hemi, key, fill);
+
+  const halfW = (size.x / 2) * 1.04;
+  const halfH = (size.y / 2) * 1.08;
+  const cam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, Math.max(200, size.z * 10 + 200));
+  cam.position.set(0, 0, Math.max(80, size.z * 3 + 60));
+  cam.lookAt(0, 0, 0);
+  cam.updateProjectionMatrix();
+
+  const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true, stencilBuffer: false });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const prevTarget = renderer.getRenderTarget();
+  const prevClearColor = renderer.getClearColor(new THREE.Color());
+  const prevClearAlpha = renderer.getClearAlpha();
+  const prevExposure = renderer.toneMappingExposure;
+  const prevAutoClear = renderer.autoClear;
+  const prevShadowAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+
+  const pixels = new Uint8Array(w * h * 4);
+  try {
+    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
+    renderer.autoClear = true;
+    renderer.toneMappingExposure = 1;
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, true, false);
+    renderer.render(miniScene, cam);
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, pixels);
+  } finally {
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(prevClearColor, prevClearAlpha);
+    renderer.toneMappingExposure = prevExposure;
+    renderer.autoClear = prevAutoClear;
+    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAuto;
+    rt.dispose();
+  }
+
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  const imgData = ctx.createImageData(w, h);
+  const rowBytes = w * 4;
+  for (let y = 0; y < h; y++) {
+    const srcOff = (h - 1 - y) * rowBytes;
+    imgData.data.set(pixels.subarray(srcOff, srcOff + rowBytes), y * rowBytes);
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return { canvas: cv, w: size.x, h: size.y, aspect: size.x / Math.max(0.1, size.y) };
+}
+
 export function renderBuckle2DSprite(st, lay, renderer, mats, envMap) {
   if (!st || st.buckle?.type !== 'modell' || !modelSlots.buckle.obj || !renderer || typeof document === 'undefined') return null;
   const b = st.buckle;

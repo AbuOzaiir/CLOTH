@@ -6,10 +6,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import * as S from './state.js?v=20261222i';
+import * as S from './state.js?v=20261222k';
 import * as TX from './textures.js?v=20261222c';
-import * as BT from './belt.js?v=20261222j';
-import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222i';
+import * as BT from './belt.js?v=20261222k';
+import { draw2D, PALETTE, buckleName, content2D } from './view2d.js?v=20261222k';
 import * as TP from './techpack.js?v=20261222b';
 import * as PT from './phototex.js?v=20261222b';
 import * as PB from './photobuckle.js?v=20261222b';
@@ -360,7 +360,7 @@ function setView(name, anim = true) {
 }
 function focusSelection() { if (selPart === 'buckle') setView('buckle'); else if (selPart === 'tip') setView('tip'); else setView(defaultView()); }
 
-const PART_MESH = { strap: 'strap', leather: 'strap', back: 'strap', edge: 'strap', pattern: 'strap', text: 'strap', logo: 'strap', holes: 'holes', stitch: 'stitch', keepers: 'keepers', tip: 'tip', studs: 'studs', buckle: 'buckle' };
+const PART_MESH = { fullModel: 'fullModel', strap: 'strap', leather: 'strap', back: 'strap', edge: 'strap', pattern: 'strap', text: 'strap', logo: 'strap', holes: 'holes', stitch: 'stitch', keepers: 'keepers', tip: 'tip', studs: 'studs', buckle: 'buckle' };
 function refreshOutline() {
   if (!belt) return; const want = outlineOn ? PART_MESH[selPart] : null; const list = [];
   if (want) belt.traverse((o) => { if (o.isMesh && o.userData.part === want) list.push(o); });
@@ -453,7 +453,7 @@ const ICON = {
 
 function renderMenus() {
   const items = [
-    ['Datei', [['Neu', newDesign], ['Aus Foto erstellen …', photoImport], ['Foto als Muster entzerren …', () => openPhotoTextureFlow()], ['3D-Modell importieren …', () => modelImport('buckle')], ['Zufallsdesign', randomize], ['Öffnen …', () => { setLibTab('gespeichert'); openDrawer('lib'); }], ['Speichern', save, MOD + '+S'], ['Speichern unter …', saveAs], '-', ['Design-Datei importieren …', () => $('fileImport').click()], ['Technische Zeichnung für Produzenten (PDF) …', techPackDialog], ['Größentabelle & Mehrfach-Export …', sizeExportDialog], ['Zuschnitt für Lasercutter (DXF/SVG) …', cadDialog], ['Material- & Kostenkalkulation …', costDialog], ['360°-Produktvideo …', videoDialog], ['Exportieren …', exportDialog, MOD + '+E']]],
+    ['Datei', [['Neu', newDesign], ['Aus Foto erstellen …', photoImport], ['Foto als Muster entzerren …', () => openPhotoTextureFlow()], ['Kompletten 3D-Gürtel importieren (.blend / .stl) …', () => modelImport('full')], ['3D-Modell importieren …', () => modelImport('buckle')], ['Zufallsdesign', randomize], ['Öffnen …', () => { setLibTab('gespeichert'); openDrawer('lib'); }], ['Speichern', save, MOD + '+S'], ['Speichern unter …', saveAs], '-', ['Design-Datei importieren …', () => $('fileImport').click()], ['Technische Zeichnung für Produzenten (PDF) …', techPackDialog], ['Größentabelle & Mehrfach-Export …', sizeExportDialog], ['Zuschnitt für Lasercutter (DXF/SVG) …', cadDialog], ['Material- & Kostenkalkulation …', costDialog], ['360°-Produktvideo …', videoDialog], ['Exportieren …', exportDialog, MOD + '+E']]],
     ['Bearbeiten', [['Rückgängig', undo, MOD + '+Z'], ['Wiederholen', redo, MOD + '+⇧+Z'], '-', ['Zufallsdesign', randomize, 'D'], ['Bauteil zurücksetzen', resetPart], ['Alles zurücksetzen', resetAll]]],
     ['Ansicht', [['Nur 3D', () => setLayout('3d'), 'T'], ['3D + 2D', () => setLayout('split')], ['Nur 2D', () => setLayout('2d')], '-', ['Vorne', () => setView('front'), '1'], ['Seite', () => setView('right'), '2'], ['Oben', () => setView('top'), '3'], ['Perspektive', () => setView(defaultView()), '4'], ['Schnalle', () => setView('buckle'), '5'], ['Spitze', () => setView('tip'), '6'], '-', ['3D-Maße ein/aus', () => toggleScene('dims'), 'M'], ['Riemen-Querschnitt …', crossSectionDialog], '-', ['Drehteller', () => toggleScene('autoRotate'), 'R'], ['Drahtgitter', () => toggleScene('wire'), 'W'], ['Raster', () => toggleScene('grid'), 'G']]],
     ['Colorway', [['Neue Colorway', addCw], ['Umbenennen …', renameCw], ['Löschen', delCw], '-', ['Alle vergleichen', compareCw]]],
@@ -492,6 +492,7 @@ function renderUploadMenu() {
       ['Hintergrundbild (Szene) …', () => { selectPart('scene'); pickImage('scene.bgImage', 'scene'); }],
     ]],
     ['Blender / 3D-Modelle (.blend, .stl)', [
+      ['Kompletter 3D-Gürtel (Full-Upload .blend / .stl) …', () => modelImport('full')],
       ['3D-Schnalle (.blend / .stl) …', () => modelImport('buckle')],
       ['3D-Riemen (.blend / .stl) …', () => modelImport('strap')],
       ['3D-Endkappe (.blend / .stl) …', () => modelImport('tip')],
@@ -702,7 +703,7 @@ function renderOB() {
 function selectPart(id, fromViewport) {
   outlineOn = true;
   if (!id) { selPart = null; } else {
-    const map = { strap: 'strap', buckle: 'buckle', holes: 'holes', stitch: 'stitch', keepers: 'keepers', tip: 'tip', studs: 'studs', torso: 'scene' };
+    const map = { fullModel: 'fullModel', strap: 'strap', buckle: 'buckle', holes: 'holes', stitch: 'stitch', keepers: 'keepers', tip: 'tip', studs: 'studs', torso: 'scene' };
     selPart = fromViewport ? (map[id] || id) : id;
   }
   renderOB(); renderPE(); refreshOutline(); renderStatus();
@@ -712,6 +713,10 @@ function selectPart(id, fromViewport) {
 // ---------- Eigenschaften (mit einklappbaren Gruppen & Upload ganz oben) ----------
 const peGroupState = new Map();
 function peGroupOf(partId, path) {
+  if (partId === 'fullModel') {
+    if (/^fullModel\.(enabled|model|mode|mat)$/.test(path)) return ['Full-Upload (Blender / STL)', true];
+    return ['Größe, Drehung & Position', false];
+  }
   if (partId === 'strap') {
     if (/^strap\.(style|model)/.test(path)) return ['3D-Riemen (Blender)', true];
     if (/size|width|thickness|tipBeyond/.test(path)) return ['Maße', true];
@@ -795,7 +800,7 @@ function renderPE() {
     body.appendChild(a);
     $('peViewInner').onclick = () => { if (st.scene.view === 'getragen' && st.scene.torso) { setVal('scene.view', 'flach', 'all'); fitted = false; renderToolbar(); setTimeout(() => setView('inner'), 40); } else setView('inner'); };
     $('peCross').onclick = crossSectionDialog;
-  } else if (['tip', 'keepers', 'studs', 'buckle'].includes(part.id)) {
+  } else if (['fullModel', 'tip', 'keepers', 'studs', 'buckle'].includes(part.id)) {
     const a = document.createElement('div'); a.className = 'pe-actions';
     a.innerHTML = `<button class="btn" id="peModLib">3D-Modell-Bibliothek</button>`;
     body.appendChild(a); $('peModLib').onclick = () => { setLibTab('schnallen'); openDrawer('lib'); setTimeout(() => $('modelLib')?.scrollIntoView({ block: 'start' }), 60); };
@@ -804,7 +809,10 @@ function renderPE() {
 
 function buildPartUploadBox(partId) {
   const btns = [];
-  if (partId === 'strap') {
+  if (partId === 'fullModel') {
+    btns.push(['Kompletten 3D-Gürtel hochladen (.blend, .stl)', () => modelImport('full')]);
+  } else if (partId === 'strap') {
+    btns.push(['Kompletter 3D-Gürtel (Full-Upload)', () => modelImport('full')]);
     btns.push(['Blender / 3D-Riemen (.blend, .stl)', () => modelImport('strap')]);
     btns.push(['Gürtel-Foto analysieren', photoImport]);
     btns.push(['Foto als Muster entzerren', () => openPhotoTextureFlow()]);
@@ -987,7 +995,7 @@ function loadFont(name) { const css = S.FONTS[name]; if (!css || !document.fonts
 function renderStatus() {
   if (!lay) return;
   const part = S.PARTS.find((p) => p.id === selPart);
-  $('status').innerHTML = `<span>Größe <b>${Math.round(lay.sC / 10)}</b></span><span>Länge <b>${fmt(lay.L, 0)} mm</b></span><span>Breite <b>${fmt(lay.W)} mm</b></span><span>Stärke <b>${fmt(lay.t)} mm</b></span>${lay.holes.length ? `<span>Löcher <b>${st.holes.count} × ${fmt(st.holes.spacing)} mm</b></span>` : ''}<span>Schnalle <b>${esc(buckleName(st.buckle.type))}</b></span><span>Colorway <b>${esc(st.colorways[st.activeCw]?.name || '')}</b></span>${part ? `<span>Auswahl <b>${esc(part.name)}</b></span>` : ''}`;
+  $('status').innerHTML = `${st.fullModel?.enabled ? `<span><b>Kompletter 3D-Gürtel:</b> ${esc(st.fullModel.modelName || '3D-Modell')}</span>` : ''}<span>Größe <b>${Math.round(lay.sC / 10)}</b></span><span>Länge <b>${fmt(lay.L, 0)} mm</b></span><span>Breite <b>${fmt(lay.W)} mm</b></span><span>Stärke <b>${fmt(lay.t)} mm</b></span>${lay.holes.length && !st.fullModel?.enabled ? `<span>Löcher <b>${st.holes.count} × ${fmt(st.holes.spacing)} mm</b></span>` : ''}${!st.fullModel?.enabled ? `<span>Schnalle <b>${esc(buckleName(st.buckle.type))}</b></span>` : ''}<span>Colorway <b>${esc(st.colorways[st.activeCw]?.name || '')}</b></span>${part ? `<span>Auswahl <b>${esc(part.name)}</b></span>` : ''}`;
 }
 
 // ---------- 2D ----------
@@ -1004,6 +1012,16 @@ function getBuckle2DSprite() {
   }
   return buckle2DCache.sprite;
 }
+let fullBelt2DCache = { key: null, sprite: null };
+function getFullBelt2DSprite() {
+  if (!st || !st.fullModel?.enabled || !BT.modelSlots.full?.obj || !lay || !renderer) return null;
+  const fm = st.fullModel;
+  const key = [BT.modelSlots.full.ref, fm.mat, fm.rotX, fm.rotY, fm.rotZ, st.leather.color, st.buckle.finish, st.buckle.color].join('|');
+  if (fullBelt2DCache.key !== key) {
+    fullBelt2DCache = { key, sprite: BT.renderFullBelt2DSprite(st, lay, renderer, mats, scene?.environment) };
+  }
+  return fullBelt2DCache.sprite;
+}
 function draw2DNow() {
   if (layout === '3d' || !lay) return;
   const c = $('c2d'), host = $('v2d'); const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1015,7 +1033,7 @@ function draw2DNow() {
   const pal = theme === 'light' ? PALETTE.light : PALETTE.dark;
   // Volle physische Pixelgröße + ui=dpr übergeben, da draw2D setTransform(1,0,0,1,0,0) nutzt
   const v = { zoom: v2.zoom, panX: v2.panX * dpr, panY: v2.panY * dpr };
-  draw2D(ctx, pw, ph, st, lay, stitchInfo, lastAlbedo, lastPpm, v, pal, dpr, getBuckle2DSprite());
+  draw2D(ctx, pw, ph, st, lay, stitchInfo, lastAlbedo, lastPpm, v, pal, dpr, getBuckle2DSprite(), getFullBelt2DSprite());
 }
 function focus2D(which) {
   if (!lay) return;
@@ -1474,6 +1492,7 @@ const MODEL_EXT = ['glb', 'gltf', 'obj', 'stl', 'blend'];
 const modelCache = new Map();
 const modelThumbCache = new Map();
 const MODEL_SLOTS_DEF = {
+  full:    { sec: 'fullModel', part: 'fullModel', label: 'Kompletter Gürtel', short: 'Komplett', active: (s) => !!(s.fullModel && s.fullModel.enabled) },
   buckle:  { sec: 'buckle',  part: 'buckle',  label: 'Schnalle', short: 'Schnalle', active: (s) => s.buckle.type === 'modell' },
   strap:   { sec: 'strap',   part: 'strap',   label: 'Riemen',   short: 'Riemen',   active: (s) => s.strap.style === 'modell' },
   tip:     { sec: 'tipCap',  part: 'tip',     label: 'Endkappe', short: 'Endkappe', active: (s) => s.tipCap.enabled && s.tipCap.style === 'modell' },
@@ -1481,7 +1500,7 @@ const MODEL_SLOTS_DEF = {
   studs:   { sec: 'studs',   part: 'studs',   label: 'Concho / Niete', short: 'Concho', active: (s) => s.studs.enabled && s.studs.shape === 'modell' },
 };
 let modelImportSlot = 'buckle';
-function activeModelSlot() { return ['buckle', 'strap', 'tip', 'keepers', 'studs'].includes(selPart) ? selPart : 'buckle'; }
+function activeModelSlot() { return selPart === 'fullModel' ? 'full' : ['buckle', 'strap', 'tip', 'keepers', 'studs'].includes(selPart) ? selPart : 'buckle'; }
 function b64ToBuf(b64) { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
 function bufToB64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function idb() { return new Promise((res, rej) => { const r = indexedDB.open('guertel-studio', 1); r.onupgradeneeded = () => r.result.createObjectStore('models'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
@@ -1621,22 +1640,29 @@ $('fileModel').addEventListener('change', async (e) => {
 });
 function useModel(ref, name, scale, slot = 'buckle') {
   const def = MODEL_SLOTS_DEF[slot] || MODEL_SLOTS_DEF.buckle;
-  if (slot === 'buckle') {
-    st.buckle.type = 'modell'; st.buckle.model = ref; st.buckle.modelName = name;
-    if (scale) st.buckle.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
-  } else if (slot === 'strap') {
-    st.strap.style = 'modell'; st.strap.model = ref; st.strap.modelName = name;
-    if (scale) st.strap.modelScale = Math.min(3, Math.max(0.3, +scale || 1));
-  } else if (slot === 'tip') {
-    st.tipCap.enabled = true; st.tipCap.style = 'modell'; st.tipCap.model = ref; st.tipCap.modelName = name;
-    if (scale) st.tipCap.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
-  } else if (slot === 'keepers') {
-    if ((st.keepers.count | 0) < 1) st.keepers.count = 1;
-    st.keepers.style = 'modell'; st.keepers.model = ref; st.keepers.modelName = name;
-    if (scale) st.keepers.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
-  } else if (slot === 'studs') {
-    st.studs.enabled = true; st.studs.shape = 'modell'; st.studs.model = ref; st.studs.modelName = name;
-    if (scale) st.studs.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
+  if (slot === 'full') {
+    st.fullModel.enabled = true; st.fullModel.model = ref; st.fullModel.modelName = name;
+    if (scale) st.fullModel.scale = Math.min(3, Math.max(0.2, +scale || 1));
+    fitted = false;
+  } else {
+    if (st.fullModel) st.fullModel.enabled = false;
+    if (slot === 'buckle') {
+      st.buckle.type = 'modell'; st.buckle.model = ref; st.buckle.modelName = name;
+      if (scale) st.buckle.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
+    } else if (slot === 'strap') {
+      st.strap.style = 'modell'; st.strap.model = ref; st.strap.modelName = name;
+      if (scale) st.strap.modelScale = Math.min(3, Math.max(0.3, +scale || 1));
+    } else if (slot === 'tip') {
+      st.tipCap.enabled = true; st.tipCap.style = 'modell'; st.tipCap.model = ref; st.tipCap.modelName = name;
+      if (scale) st.tipCap.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
+    } else if (slot === 'keepers') {
+      if ((st.keepers.count | 0) < 1) st.keepers.count = 1;
+      st.keepers.style = 'modell'; st.keepers.model = ref; st.keepers.modelName = name;
+      if (scale) st.keepers.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
+    } else if (slot === 'studs') {
+      st.studs.enabled = true; st.studs.shape = 'modell'; st.studs.model = ref; st.studs.modelName = name;
+      if (scale) st.studs.modelScale = Math.min(4, Math.max(0.2, +scale || 1));
+    }
   }
   schedule('all'); commit(`3D-Modell (${def.label}): ${name}`); selectPart(def.part);
   if (libTab === 'schnallen') renderModelLib();
@@ -2128,7 +2154,7 @@ async function renderPNG(transparent) {
 }
 async function techPNG() {
   const c = document.createElement('canvas'); c.width = 4000; c.height = 1700; const x = c.getContext('2d');
-  draw2D(x, c.width, c.height, st, lay, stitchInfo, lastAlbedo, lastPpm, { zoom: 0.94, panY: -150 }, PALETTE.light, 3, getBuckle2DSprite());
+  draw2D(x, c.width, c.height, st, lay, stitchInfo, lastAlbedo, lastPpm, { zoom: 0.94, panY: -150 }, PALETTE.light, 3, getBuckle2DSprite(), getFullBelt2DSprite());
   return new Promise((r) => c.toBlob(r, 'image/png'));
 }
 async function exportGLB() {

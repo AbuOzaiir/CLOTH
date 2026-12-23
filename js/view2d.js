@@ -7,7 +7,7 @@ export function content2D(lay) {
   return { x0: -(lay.buckleExtent + 18), x1: lay.L + 26, y0: -lay.h - 58, y1: lay.h + 76 };
 }
 
-export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui = 1, buckle2D = null) {
+export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui = 1, buckle2D = null, full2D = null) {
   const P = pal || PALETTE.dark;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
@@ -31,6 +31,44 @@ export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui 
   ctx.setTransform(k, 0, 0, k, ox, oy);
   const px = ui / k;
   const h = lay.h, L = lay.L;
+
+  if (st.fullModel?.enabled && full2D && full2D.canvas) {
+    const spanW = L + lay.buckleExtent;
+    const drawH = Math.min(Math.max(lay.W * 2.2, spanW / Math.max(0.5, full2D.aspect)), (c.y1 - c.y0) * 0.72);
+    const drawW = Math.min(spanW, drawH * full2D.aspect);
+    const x0 = -lay.buckleExtent + (spanW - drawW) * 0.5;
+    ctx.drawImage(full2D.canvas, x0, -drawH * 0.5, drawW, drawH);
+    ctx.strokeStyle = P.dim; ctx.lineWidth = px;
+    ctx.font = `${11 * px}px Inter, -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const dimH = (xa, xb, y, label, refY = 0) => {
+      ctx.strokeStyle = P.dim; ctx.lineWidth = px; ctx.beginPath();
+      ctx.moveTo(xa, refY); ctx.lineTo(xa, y + (y > refY ? 4 : -4) * px);
+      ctx.moveTo(xb, refY); ctx.lineTo(xb, y + (y > refY ? 4 : -4) * px);
+      ctx.moveTo(xa, y); ctx.lineTo(xb, y); ctx.stroke();
+      const tw = ctx.measureText(label).width + 8 * px;
+      ctx.fillStyle = P.bg; ctx.fillRect((xa + xb) / 2 - tw / 2, y - 7 * px, tw, 14 * px);
+      ctx.fillStyle = P.dimText; ctx.fillText(label, (xa + xb) / 2, y);
+    };
+    dimH(x0, x0 + drawW, -drawH * 0.5 - 22, `Kompletter 3D-Gürtel · ${st.fullModel.modelName || '3D-Modell'}`, -drawH * 0.5);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const rows = [
+      ['Modell', st.name || '–'],
+      ['3D-Gürtel', st.fullModel.modelName || 'Komplettes 3D-Modell (Blender)'],
+      ['Zielgröße', `${Math.round(lay.sC / 10)} (${fmt(lay.sC)} mm) · Breite ${fmt(lay.W)} mm`],
+      ['Anpassung', st.fullModel.mode === 'starr' ? 'Starr (wie in Blender)' : st.fullModel.mode === 'pfad' ? 'Am Gürtelpfad gebogen' : 'Automatisch'],
+    ];
+    const bw2 = Math.min(390 * ui, cw - 20 * ui), rh = 19 * ui, bh2 = rows.length * rh + 14 * ui;
+    const x2 = cw - bw2 - 12 * ui, y2 = ch - bh2 - 12 * ui;
+    ctx.fillStyle = P.box; ctx.strokeStyle = P.boxBorder; ctx.lineWidth = ui;
+    ctx.fillRect(x2, y2, bw2, bh2); ctx.strokeRect(x2, y2, bw2, bh2);
+    ctx.font = `${11 * ui}px Inter, -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    rows.forEach(([a, b], i) => {
+      const y = y2 + 12 * ui + i * rh;
+      ctx.fillStyle = P.dimText; ctx.fillText(a, x2 + 10 * ui, y);
+      ctx.fillStyle = P.line; ctx.fillText(b, x2 + 78 * ui, y, bw2 - 86 * ui);
+    });
+    return;
+  }
 
   // Kontur
   const outline = () => {

@@ -68,6 +68,7 @@ export const DEFAULTS = {
     textEnabled: false, textValue: 'Handmade in Germany', textFont: 'Cinzel', textMode: 'gepraegt', textColor: '#f2e6cf', textSize: 5, textSpacing: 1, textPosition: 300, textOffset: 0,
     logoImage: null, logoMode: 'gepraegt', logoSize: 14, logoPosition: 520, logoRotation: 0 },
   reference: { image: null, show: true },
+  fullModel: { enabled: false, model: null, modelName: '', mode: 'auto', mat: 'original', scale: 1, rotX: 0, rotY: 0, rotZ: 0, offX: 0, offY: 0, offZ: 0 },
   scene: { view: 'getragen', torso: true, torsoStyle: 'jeans', torsoShape: 'neutral', dims: false, env: 'studio', bg: '#3a3d43', bg2: '#17181b', bgImage: null, exposure: 1, shadows: true, autoRotate: false, rotateSpeed: 1, grid: false, wire: false },
   vis: { strap: true, buckle: true, stitch: true, holes: true, keepers: true, tip: true, studs: true },
   colorways: [{ name: 'Colorway 1', values: null }],
@@ -233,6 +234,19 @@ const is = (p, ...vals) => (s) => vals.includes(get(s, p));
 // Felder: [Pfad, Beschriftung, Typ, Optionen]. k = was neu berechnet wird:
 // 'all' (Geometrie), 'tex' (Texturen), 'mat' (Materialwerte), 'buckle', 'scene'.
 export const PARTS = [
+  { id: 'fullModel', name: 'Kompletter 3D-Gürtel', group: 'Bauteile', fields: [
+    ['fullModel.enabled', 'Kompletten 3D-Gürtel aktivieren', 'toggle'],
+    ['fullModel.model', '3D-Gürtel-Datei', 'model', { slot: 'full', showIf: on('fullModel.enabled') }],
+    ['fullModel.mode', 'Anpassung', 'select', { options: [['auto', 'Automatisch erkennen (gerade vs. gebogen)'], ['pfad', 'Am Gürtelpfad biegen (gerader Gürtel)'], ['starr', 'Starr / wie in Blender (bereits gebogen)']], showIf: on('fullModel.enabled') }],
+    ['fullModel.mat', 'Oberfläche', 'select', { options: [['original', 'Originalmaterial aus Blender / 3D-Datei'], ['leder', 'Aktuelles Material / Leder übernehmen'], ['metall', 'Aktuelles Metall-Finish übernehmen']], showIf: on('fullModel.enabled') }],
+    ['fullModel.scale', 'Größen-Skalierung', 'range', { min: 0.2, max: 3, step: 0.02, unit: '×', showIf: on('fullModel.enabled') }],
+    ['fullModel.rotX', 'Drehung X', 'range', { min: -180, max: 180, step: 5, unit: '°', showIf: on('fullModel.enabled') }],
+    ['fullModel.rotY', 'Drehung Y', 'range', { min: -180, max: 180, step: 5, unit: '°', showIf: on('fullModel.enabled') }],
+    ['fullModel.rotZ', 'Drehung Z', 'range', { min: -180, max: 180, step: 5, unit: '°', showIf: on('fullModel.enabled') }],
+    ['fullModel.offX', 'Versatz X', 'range', { min: -150, max: 150, step: 1, unit: 'mm', showIf: on('fullModel.enabled') }],
+    ['fullModel.offY', 'Versatz Y', 'range', { min: -100, max: 100, step: 1, unit: 'mm', showIf: on('fullModel.enabled') }],
+    ['fullModel.offZ', 'Versatz Z', 'range', { min: -150, max: 150, step: 1, unit: 'mm', showIf: on('fullModel.enabled') }],
+  ] },
   { id: 'strap', name: 'Riemen', group: 'Bauteile', chip: 'leather.color', vis: 'strap', fields: [
     ['strap.style', 'Riemen-Typ', 'select', { options: [['standard', 'Standard-Riemen (parametrisch)'], ['modell', 'Eigenes 3D-Modell (Blender)']] }],
     ['strap.model', '3D-Riemen-Datei', 'model', { slot: 'strap', showIf: is('strap.style', 'modell') }],
