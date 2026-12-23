@@ -57,17 +57,18 @@ export function draw2D(ctx, cw, ch, st, lay, stitch, albedo, ppm, view, pal, ui 
       ['Zielgröße', `${Math.round(lay.sC / 10)} (${fmt(lay.sC)} mm) · Breite ${fmt(lay.W)} mm`],
       ['Anpassung', st.fullModel.mode === 'starr' ? 'Starr (wie in Blender)' : st.fullModel.mode === 'pfad' ? 'Am Gürtelpfad gebogen' : 'Automatisch'],
     ];
-    const bw2 = Math.min(390 * ui, cw - 20 * ui), rh = 19 * ui, bh2 = rows.length * rh + 14 * ui;
+    const bw2 = Math.min(390 * ui, cw - 20 * ui), rh = 19 * ui, bh2 = rows.length * rh + 10 * ui;
     const x2 = cw - bw2 - 12 * ui, y2 = ch - bh2 - 12 * ui;
-    ctx.fillStyle = P.box; ctx.strokeStyle = P.boxBorder; ctx.lineWidth = ui;
-    ctx.fillRect(x2, y2, bw2, bh2); ctx.strokeRect(x2, y2, bw2, bh2);
-    ctx.font = `${11 * ui}px Inter, -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = P.panel; ctx.fillRect(x2, y2, bw2, bh2);
+    ctx.strokeStyle = P.dim; ctx.lineWidth = ui; ctx.strokeRect(x2 + 0.5, y2 + 0.5, bw2, bh2);
+    ctx.font = `${11 * ui}px "IBM Plex Sans", system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     rows.forEach(([a, b], i) => {
-      const y = y2 + 12 * ui + i * rh;
-      ctx.fillStyle = P.dimText; ctx.fillText(a, x2 + 10 * ui, y);
-      ctx.fillStyle = P.line; ctx.fillText(b, x2 + 78 * ui, y, bw2 - 86 * ui);
+      const y = y2 + 5 * ui + rh * (i + 0.5);
+      ctx.fillStyle = P.dim; ctx.fillText(a, x2 + 8 * ui, y);
+      ctx.fillStyle = P.dimText; ctx.fillText(b, x2 + 78 * ui, y, bw2 - 86 * ui);
+      if (i) { ctx.strokeStyle = P.grid2; ctx.beginPath(); ctx.moveTo(x2, y2 + 5 * ui + rh * i + 0.5); ctx.lineTo(x2 + bw2, y2 + 5 * ui + rh * i + 0.5); ctx.stroke(); }
     });
-    return;
+    return { k, ox, oy };
   }
 
   // Kontur
